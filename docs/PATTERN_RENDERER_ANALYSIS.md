@@ -1,6 +1,6 @@
 # Pattern Renderer Analysis
 
-This is a static code review of the pattern renderer. No code changes were made as part of the analysis, and performance conclusions are based on code paths and the repository's optimization plan rather than device benchmarks.
+This is a static code review of the pattern renderer. The renderer optimization plan has since implemented its Phase 1–4 mechanisms; the remaining conclusions below distinguish implemented behavior from follow-up opportunities and target-device work. Performance conclusions are based on code paths and repository instrumentation rather than saved device benchmarks.
 
 ## 1. God files and mixed responsibilities
 
@@ -58,33 +58,29 @@ These could be separated into symbol metadata, a backstitch spatial index, fill-
 
 ## 2. Efficiency and remaining optimization work
 
-### Dynamic overlays scan visible cells repeatedly
+### Dynamic overlays use indexed, batched paths
 
-Completed cells are queried through a tile index, and selected-symbol cells are
-queried through a document-derived thread-and-tile index. Static fills and
-glyphs can still use the visible-cell snapshot, while selected and pending
-completion overlays issue individual rectangle draws.
+Completed cells are queried through a source-tile index, and selected-symbol
+cells through a document-derived thread-and-tile index. Selected fills and
+outlines, completion-selection rectangles, and completed-cell rectangles are
+accumulated into paths with separate paint state where required. The renderer
+still visits only candidates in tiles intersecting the visible bounds.
 
-The repository's [`OPTIMIZATION_PLAN.md`](OPTIMIZATION_PLAN.md) now identifies
-selected/pending overlay batching as the remaining Phase 3 work.
+This Phase 3 work is complete. Remaining overlay-related opportunities are
+secondary, such as sharing more rectangle-conversion helpers and indexing
+backstitches.
 
-Recommended improvement:
+### Grid geometry is cached and replayed
 
-- Retain the existing completed-coordinate and selected-thread tile indexes.
-- Batch selected fill/outline rectangles and pending-completion rectangles.
-- Continue visiting only tiles intersecting the visible bounds.
+`_paintGrid` uses a bounded `PatternGridGeometryCache`. It records
+tile-aligned, document-local minor, major, and outside paths at a quantized
+cell-size bucket, then replays them with the current camera translation and
+scale. Cache keys include grid style, LOD, scale bucket, and document
+dimensions, and invalidation is covered by focused tests.
 
-### Grid geometry is rebuilt every frame
-
-`_paintGrid` reconstructs minor, major, and outside paths on every paint. It loops over visible horizontal and vertical rules and allocates new `Path` objects each frame.
-
-Grid-path replay metrics exist, but grid geometry caching has not been implemented. This is unfinished Phase 4 work in the optimization plan.
-
-Recommended improvement:
-
-- Cache tile-local grid geometry or pictures.
-- Key entries by cell-size bucket, grid style, LOD, and document dimensions.
-- Replay geometry with camera translation instead of rebuilding screen-space paths.
+This Phase 4 work is complete. Native-picture grid caching remains an optional
+platform-specific experiment; the current implementation intentionally caches
+Dart path geometry.
 
 ### Backstitch queries are linear scans
 
@@ -122,9 +118,13 @@ Recommended improvement:
 
 - Create one immutable bounds snapshot per paint pass and pass it through the renderer.
 
-### Glyph rendering still performs per-cell cache work
+### Glyph rendering still performs per-cell lookup work
 
-Glyph-picture caching is implemented, but glyph painting still performs metadata resolution, key construction, and cache lookup/lease work for every visible cell.
+Glyph-picture caching is implemented for direct detail painting and static tile
+recording. Glyph keys include appearance and font-generation inputs, and the
+cache is bounded with leased disposal and a direct `TextPainter` fallback.
+Painting still resolves metadata and performs lookup/lease work per cell, so
+grouping cells by repeated glyph appearance could reduce CPU overhead further.
 
 Recommended improvement:
 
@@ -206,11 +206,13 @@ This is algebraically equal to `camera.origin`. The simpler expression would mak
 
 Background, selection, region, backstitch, and overview paints are created in multiple paint paths. Some per-frame allocation is justified, but a centralized style bundle would make paint state easier to manage and may reduce allocation overhead.
 
-### Individual selected-overlay draw calls remain unbatched
+### Overlay batching is implemented
 
-Completed overlays are batched into one `Path`. Selected and pending
-completion-selection overlays still use one `drawRect` per cell, which can be
-expensive for dense selections.
+Completed, selected, and pending completion-selection rectangles are submitted
+as one or two paths per paint-state group. This preserves fill/outline draw
+order while avoiding one canvas call per cell. Backstitch and region lines
+remain line/rectangle operations because their geometry and paint semantics are
+different.
 
 ### Mutable collections weaken invalidation assumptions
 
@@ -220,19 +222,30 @@ Recommended improvement:
 
 - Use immutable collections or defensive snapshots at the widget boundary.
 
-## Recommended implementation order
+## Follow-up work and validation order
 
-1. Batch selected and pending-completion overlay rectangles into paths.
-2. Add grid geometry caching and replay.
-3. Add a backstitch spatial index shared by painting and hit testing.
-4. Reuse one bounds snapshot and one static tile recorder per paint pass.
-5. Consolidate duplicate overview indexing and color parsing.
-6. Split viewport interaction, camera lifecycle, and cache coordination into separate controllers.
-7. Group repeated glyph appearance keys during tile recording and direct fallback rendering.
-8. Run target-device profiling before tuning tile sizes, cache budgets, or scale quantization.
+1. Run target-device profiling before tuning tile sizes, cache budgets,
+   prefetch distance, per-frame recording limits, or scale quantization.
+2. Complete manual visual checks for native-picture scaling, text sharpness,
+   document edges, empty cells, active gestures, and style/font changes.
+3. Consider a backstitch spatial index shared by painting and hit testing.
+4. Consider reusing one immutable bounds snapshot and one static tile recorder
+   across the complete paint/prefetch pass.
+5. Consider grouping repeated glyph appearance keys to reduce per-cell cache
+   lookup overhead.
+6. Consolidate duplicate overview indexing, color parsing, and coordinate
+   conversion helpers.
+7. Split viewport interaction, camera lifecycle, and cache coordination into
+   separate controllers as a maintainability refactor.
 
 ## Overall assessment
 
 The renderer has a strong optimization foundation: sparse tile queries, bounded tile caches, glyph-picture caching, frame reuse, prefetch limits, overview summaries, and diagnostics are already present.
 
-The highest-value remaining work is selected/pending overlay batching, followed by grid caching. The most significant maintainability issue is the concentration of widget lifecycle, interaction, cache, and rendering coordination inside `pattern_viewport.dart`.
+The optimization foundation is now substantially implemented: sparse tile
+queries, bounded tile and glyph caches, frame reuse, cooperative prefetch,
+indexed and batched overlays, cached grid geometry, overview summaries, and
+diagnostics are present. The plan's remaining work is measured tuning and
+target-device functional/performance/visual validation. The most significant
+maintainability issue remains the concentration of widget lifecycle,
+interaction, cache, and rendering coordination inside `pattern_viewport.dart`.
