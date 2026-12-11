@@ -6,7 +6,7 @@
 
 Build a cross-platform Flutter application that can import a cross-stitch pattern, render it clearly at any scale, help the user mark completed stitches, expose thread information, highlight related colors, and preserve the user's location and progress. A separate PDF-processing stack will convert supported pattern PDFs into a normalized pattern document that the viewer can consume.
 
-The current repository is a new Flutter application. The implementation should keep the viewer and parser as independent layers so the parser can be tested, evolved, and eventually packaged with the compiled Android, iOS, Windows, macOS, and Linux applications without platform-specific parsing logic.
+The repository now has a fixture-backed, persisted viewer and a tiled custom renderer. The implementation should keep the viewer and parser as independent layers so the future parser can be tested, evolved, and eventually packaged with the compiled Android, iOS, Windows, macOS, and Linux applications without platform-specific parsing logic.
 
 ## 2. Guiding decisions
 
@@ -44,16 +44,17 @@ Infrastructure layer
   └─ Isolate/background execution adapters
 ```
 
-Suggested project structure:
+Current and planned project structure:
 
 ```text
 lib/
   app/
   domain/
-  application/
   presentation/
   infrastructure/
-  parser/
+  json/                              Portable PatternDocument codec
+  application/                       Reserved for application use cases
+  parser/                            Planned parser boundary
 test/
   domain/
   application/
@@ -66,7 +67,9 @@ The exact state-management package can be selected during the foundation phase. 
 
 ## 4. Core domain model
 
-Define and serialize these concepts before building the renderer:
+The renderer and persistence layer now use these concepts. The document graph
+is serializable through a versioned JSON codec; a corresponding progress codec
+and user-facing import/export flow remain open:
 
 - `PatternDocument`: stable ID, title, source metadata, schema version, dimensions, pages/regions, symbols, threads, grid data, parser diagnostics, and optional source checksum.
 - `StitchCell`: row, column, symbol ID, thread/color ID, stitch type, and optional confidence/ambiguity flags.
@@ -85,8 +88,8 @@ Use a sparse representation for empty cells and a compact representation for pop
 
 1. [x] Replace the starter app with a basic application shell and navigation, and establish Drift as the app's local persistence stack. Drift/SQLite dependencies, the database lifecycle boundary, development configuration, migrations, and an in-memory test database are present. Repository interfaces keep persistence outside the domain layer.
 2. [x] Add the domain models, schema versioning, and repository interfaces. Symbols now embed their exact thread definition; cells reference only their symbol.
-3. [ ] Add versioned JSON serialization and portable import/export codecs for the normalized document and progress graphs.
-4. [ ] Add sample normalized pattern fixtures, including empty cells, multiple colors, page boundaries, symbols, and malformed/ambiguous cells.
+3. [~] Add versioned JSON serialization and portable import/export codecs for the normalized document and progress graphs. `PatternDocument` has a validated versioned JSON codec and round-trip/invalid-input tests; `ProgressState` serialization and user-facing import/export are still open.
+4. [~] Add sample normalized pattern fixtures, including empty cells, multiple colors, page boundaries, symbols, and malformed/ambiguous cells. Sparse, large, extra-large, and backstitch fixtures cover empty cells, colors, symbols, regions, and linework; parser-style malformed/ambiguous fixture documents remain open.
 5. [x] Implement Drift adapters for documents and progress. Document, progress, marker, viewport, provenance, diagnostics, and metadata are mapped through separate tables. Saves replace each graph atomically, and the document/progress graphs remain independent.
 6. [x] Add focused unit, repository round-trip, foreign-key, rollback, deletion-cascade, and schema-migration tests. Schema version 3 migrates prior thread catalog data into symbol-owned thread definitions.
 7. [ ] Validate production persistence on Android, iOS, Windows, macOS, and Linux; add file-picker and state-management boundaries after those checks.
@@ -106,36 +109,41 @@ This slice establishes the real application data path before canvas work: fixtur
 
 ### Completed slice — Read-only pattern workspace canvas
 
-1. [x] Replace the workspace placeholder with a custom-painted, read-only fitted grid.
-2. [x] Render sparse cells, symbol glyphs, thread-color fills, row and column coordinates, and page-region boundaries from the loaded `PatternDocument`.
-3. [x] Add widget coverage that confirms the workspace receives the selected document and its sparse cell and thread data.
+1. [x] Replace the workspace placeholder with a custom-painted viewport that fits the document initially and retains a stable grid-coordinate transform.
+2. [x] Render sparse cells, symbol glyphs, thread-color fills, rulers, source-region boundaries, backstitches, and renderer settings from the loaded `PatternDocument`.
+3. [x] Support touch pan/pinch, mouse drag, and wheel zoom, with persisted viewport restoration.
+4. [x] Tap populated cells or backstitches to select their thread; inspect symbol and thread details in the palette.
+5. [x] Add widget, renderer, interaction, and persistence coverage for the workspace.
 
-### Next slice — Viewport navigation and stitch inspection
+### Next slice — Workspace controls and progress refinement
 
-Add pan and zoom gestures while retaining a stable grid-coordinate transform. Tapping a populated cell should select it and display its row, column, symbol glyph, thread brand/catalog number/name/color, stitch type, provenance, and parser confidence. Keep this slice read-only: completion tracking and markers should follow once selection is established.
+Add explicit fit/reset camera controls, a dedicated selected-cell inspector,
+marker management, and completion redo/history. Keep those interactions
+separate from imported pattern data and preserve the existing progress-save
+behavior.
 
 ### Phase 2 — Pattern workspace and rendering
 
-1. Implement a zoomable/pannable canvas with a clear grid and stable row/column coordinates.
-2. Render only the visible region when patterns are large; avoid one widget per stitch.
-3. Render symbols, optional color fills, completed-stitch overlays, and page/region boundaries through a custom painter or equivalent batched renderer.
-4. Add fit-to-pattern, fit-to-selection, reset viewport, and viewport restoration.
-5. Ensure touch gestures work on mobile and mouse/trackpad/wheel interactions work on desktop.
-6. Add accessibility labels and non-color cues for symbols and completion state.
+1. [x] Implement a zoomable/pannable canvas with a clear grid and stable row/column coordinates.
+2. [x] Render only the visible region when patterns are large; avoid one widget per stitch.
+3. [x] Render symbols, optional color fills, completed-stitch overlays, page/region boundaries, and backstitches through a tiled custom painter.
+4. [~] Add fit-to-pattern, fit-to-selection, reset viewport, and viewport restoration. Initial fit and persisted viewport restoration are implemented; explicit fit/reset controls are open.
+5. [x] Ensure touch gestures work on mobile and mouse/trackpad/wheel interactions work on desktop.
+6. [~] Add accessibility labels and non-color cues for symbols and completion state. Symbols and the palette provide non-color information; explicit viewport semantics and a non-color completed-state cue are open.
 
-Exit criteria: a large fixture remains responsive while zooming and panning, and the same normalized data produces equivalent results on mobile and desktop.
+Exit criteria: a large fixture remains responsive while zooming and panning, and the same normalized data produces equivalent results on mobile and desktop. Automated renderer coverage exists; target-device and cross-platform measurements remain pending in the renderer baseline.
 
 ### Phase 3 — Interaction and progress
 
-1. Select a stitch by tapping/clicking; show row/column, symbol, thread brand/number/name/color, and parser confidence where applicable.
-2. Support marking one or many selected stitches complete and undo/redo for progress changes.
-3. Support clear/unmark, bulk completion for a selection, and optional filtering of completed stitches.
-4. Highlight all stitches sharing the selected color/thread, with a legend entry and count.
-5. Add transparent, movable location markers that can be created, renamed, recolored, hidden, deleted, and persisted.
-6. Save progress incrementally and restore it when reopening a document.
-7. Define behavior for edits after a pattern is re-imported: match by stable cell coordinates and source checksum when safe, otherwise require review.
+1. [~] Select a stitch by tapping/clicking and inspect its symbol/thread details in the palette. A dedicated coordinate, provenance, and parser-confidence inspector is open.
+2. [~] Support marking one or many selected stitches complete and undo/redo for progress changes. Exact-cell bulk completion and one-step undo are implemented; redo and history are open.
+3. [x] Support clear/unmark, bulk completion for a selection, and optional exclusion of completed stitches from symbol highlighting.
+4. [~] Highlight all visible stitches sharing the selected thread. A legend count is open.
+5. [ ] Add transparent, movable location markers that can be created, renamed, recolored, hidden, deleted, and persisted. The domain and persistence support exists; no workspace UI exists.
+6. [x] Save completed cells, renderer settings, and viewport state incrementally and restore them when reopening a document.
+7. [ ] Define behavior for edits after a pattern is re-imported: match by stable cell coordinates and source checksum when safe, otherwise require review.
 
-Exit criteria: a user can complete a representative section, close/reopen the app, return to the same viewport, and see progress, selected thread, highlights, and markers intact.
+Exit criteria: a user can complete a representative section, close/reopen the app, return to the same viewport, and see progress and renderer settings intact. Complete the marker UI, redo/history, selection details, and re-import reconciliation before claiming the full phase.
 
 ### Phase 4 — Import UX and document management
 
@@ -145,7 +153,7 @@ Exit criteria: a user can complete a representative section, close/reopen the ap
 4. Allow the user to correct unresolved symbols, thread mappings, orientation, or page alignment before finalizing.
 5. Add a recent-pattern library with rename, delete, duplicate/export, and storage-size handling.
 
-Exit criteria: a user can import a PDF, review any warnings, correct supported ambiguities, open it in the viewer, and later reopen it without reparsing.
+Exit criteria: a user can import a PDF, review any warnings, correct supported ambiguities, open it in the viewer, and later reopen it without reparsing. The import UI and parser are not yet implemented.
 
 ## 6. PDF-parsing stack
 
@@ -253,7 +261,7 @@ Use separate storage for:
 
 Use Drift over SQLite for the local application store. The normalized pattern document and mutable progress must remain separate at both the domain and persistence boundaries so progress updates do not rewrite imported pattern data. Index document IDs, pattern summaries, and populated grid coordinates for quick lookup; use transactions for document replacement and progress saves.
 
-SQLite is the operational format, not the long-term backup contract. Keep the existing versioned JSON codecs as the first portable export/import format, with the option to add compressed JSON, CBOR, or another binary representation later. Export/import must include the normalized document and progress as logically separate records, plus checksums and schema versions where needed.
+SQLite is the operational format, not the long-term backup contract. The repository currently has a versioned JSON codec for `PatternDocument` only. Add a versioned `ProgressState` codec, then make document and progress available as logically separate export/import records with checksums and schema versions; compressed JSON, CBOR, or another binary representation can follow.
 
 Writes should be atomic or journaled, with Drift migration code for schema changes. Test interrupted writes, corrupt databases and export files, duplicate imports, migration from each supported schema version, and insufficient storage.
 

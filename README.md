@@ -2,7 +2,7 @@
 
 StitchScope is a cross-platform Flutter application for viewing and working through cross-stitch patterns. It stores normalized pattern documents locally, renders large grids through a custom viewport renderer, and keeps mutable stitching progress separate from pattern data.
 
-The current viewer slice includes a local pattern library, built-in sample patterns, a zoomable and pannable workspace, symbol and thread inspection, rendering controls, completed-cell tracking, and persistence for progress and viewport settings. Pattern-file importing is planned; the Library import button currently reports that the feature is coming soon.
+The current viewer slice includes a local pattern library, built-in sparse, dense, extra-large, and backstitch samples, a zoomable and pannable workspace, symbol and thread inspection, rendering controls, completed-cell tracking with one-step undo, and persistence for progress and viewport settings. The normalized `PatternDocument` has a versioned JSON codec; file import/export and PDF parsing are still planned. The Library import button currently reports that importing is coming soon.
 
 ## Instructions for Build and Use
 
@@ -40,7 +40,7 @@ The project is a Flutter/Dart application using the following main dependencies:
 - `path` and `path_provider` for locating the application database.
 - `flutter_lints`, `flutter_test`, `build_runner`, and `drift_dev` for analysis, testing, and generated database code.
 
-Useful development commands:
+Useful development commands (run Flutter and Dart commands from an elevated shell in this repository):
 
 ```shell
 flutter analyze
@@ -88,7 +88,7 @@ docs/                               Architecture and implementation plans
 The following items are planned or still in progress:
 
 - [ ] Import supported pattern files and convert them into normalized documents.
-- [ ] Add portable, versioned JSON serialization and import/export codecs.
+- [ ] Add portable progress JSON serialization plus user-facing document/progress import and export.
 - [ ] Add parser progress, diagnostics, review, and correction flows.
 - [ ] Add pattern rename, delete, duplicate, and export management actions.
 - [ ] Validate production persistence and packaging across Android, iOS, Windows, macOS, and Linux.

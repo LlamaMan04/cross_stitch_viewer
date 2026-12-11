@@ -16,7 +16,7 @@ Use `flutter devices` to substitute an attached Android or iOS target. Each `Pat
 
 ## Automated target-device recording
 
-The executable suite at [`integration_test/renderer_performance_test.dart`](../integration_test/renderer_performance_test.dart) is the automated form of every scenario below. It embeds this document's repository path (`docs/PHASE_0_RENDERER_BASELINE.md`) in its `IntegrationTestWidgetsFlutterBinding.reportData` and emits a `RENDER_PERFORMANCE_RESULT` JSON line. That JSON includes actual Flutter-engine build and raster timing samples plus renderer instrumentation counters from the selected target.
+The executable suite at [`integration_test/renderer_performance_test.dart`](../integration_test/renderer_performance_test.dart) automates the core fixture, pan, wheel-zoom, pinch-zoom, and overlay scenarios below. It embeds this document's repository path (`docs/PHASE_0_RENDERER_BASELINE.md`) in its `IntegrationTestWidgetsFlutterBinding.reportData` and emits a `RENDER_PERFORMANCE_RESULT` JSON line. That JSON includes actual Flutter-engine build and raster timing samples plus renderer instrumentation counters from the selected target. The post-scenario settings-toggle check remains a manual trace step.
 
 Run it in profile mode with a device identifier from `flutter devices`:
 

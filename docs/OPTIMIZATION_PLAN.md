@@ -10,7 +10,7 @@ The primary suspected cause is synchronous work for newly exposed 16×16 tiles: 
 
 The renderer already has bounded tile-picture caching with document, style, LOD, and quantized-scale keys; leased native-picture disposal; sparse tile-backed grid queries; overview summaries; visible-cell memoization; fill/grid path batching; glyph layout caching; zoom-time tile-picture bypass; explicit interaction states; tile-aligned paint/prefetch bounds; shared tile recording; cooperative tile prefetching; and stale-request invalidation. Renderer instrumentation, unit/widget tests, and representative large-pattern fixtures also exist.
 
-The remaining work below is not yet complete: glyph-picture caching below the tile level, dynamic overlay indexes, grid geometry caching, parameter tuning, and end-to-end performance validation. The status labels below describe the repository as it exists today.
+The remaining work below is grid-geometry caching, batching selected and pending-completion overlays, parameter tuning, and end-to-end performance validation. Glyph-picture caching and tile indexes for completed and selected-symbol overlays are implemented. The status labels below describe the repository as it exists today.
 
 **Status legend:** **Complete** means implemented and covered by focused tests where applicable; **Partial** means the supporting mechanism exists but the planned behavior or diagnostics are incomplete; **Open** means the work has not been implemented.
 
@@ -148,11 +148,16 @@ Use compatible quantization with tile pictures and measure readability at detail
 Implemented with one shared quarter-pixel bucket policy for tile and glyph
 pictures. Image-based tests cover cached symbols on either side of a source-tile
 edge throughout a scale bucket and verify the detail-to-grid LOD transition.
-Native-platform readability validation passed at the target detail scales.
+Native-target readability validation remains part of Phase 6; the repository
+contains automated image-based coverage, not a recorded target-device result.
 
 ### Phase 3 — Index and batch dynamic overlays — **Open**
 
 #### 3.1 Build completed-cell tile indexes — **Complete**
+
+Phase 3 is partially complete: completed-cell and selected-symbol tile indexes
+are implemented, and completed-cell rectangles are batched. Selected-symbol
+and pending-completion overlays still need batching.
 
 Create an immutable or incrementally maintained index from `PatternTileCoordinate` to completed coordinates. Rebuild it only when the completed-cell set changes.
 
@@ -188,6 +193,10 @@ thread identities.
 
 Replace one canvas call per completed or selected cell with one or a small number of paths per paint/style group. Keep selected fills and outlines separate because they use different paint state. Preserve draw order relative to static fills, glyphs, grid, regions, and backstitches.
 
+Completed-cell rectangles are already accumulated into one path and submitted
+with one draw call. Selected-symbol fill/outline rectangles and pending
+completion-selection rectangles are still submitted per cell.
+
 #### 3.4 Add overlay tests
 
 Compare indexed rendering with the current cell-by-cell result for:
@@ -196,6 +205,10 @@ Compare indexed rendering with the current cell-by-cell result for:
 - Completed cells at document edges.
 - Selected symbols with and without completed cells included.
 - Selection and completion changes without document changes.
+
+The tile indexes have focused boundary, mutation-isolation, visible-tile, and
+unknown-thread tests. Add pixel or recording assertions for selected-symbol and
+pending-completion batching when those paths are converted to batched draws.
 
 ### Phase 4 — Cache grid geometry — **Open**
 
@@ -277,12 +290,10 @@ Use golden or screenshot-based comparisons where practical, with targeted manual
 
 ## Recommended delivery order
 
-1. Add previous-frame static-layer reuse.
-2. Add completed and selected overlay indexes with path batching.
-3. Add glyph-picture caching and scale-bucket validation.
-4. Add grid geometry caching.
-5. Tune tile size, cache budgets, prefetch distance, and scale quantization.
-6. Run functional, performance, and visual regression validation.
+1. Batch selected-symbol and pending-completion overlays.
+2. Add grid geometry caching.
+3. Tune tile size, cache budgets, prefetch distance, and scale quantization.
+4. Run functional, performance, visual, and target-device validation.
 
 ## Definition of done
 

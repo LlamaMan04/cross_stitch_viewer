@@ -28,9 +28,10 @@ The current domain layer already provides the principal output types:
 - `ThreadDefinition` captures catalog evidence and whether color was explicit
   or inferred.
 
-Before integrating an engine, confirm the portable JSON codec work from Phase
-1 is complete. Parser output must be round-trippable through that codec before
-it can be persisted by the import flow.
+The portable `PatternDocument` JSON codec from Phase 1 is implemented and has
+round-trip and invalid-input coverage. Keep parser output round-trippable
+through that codec before it reaches the import flow. A separate progress codec
+is not a parser prerequisite and remains future export work.
 
 ## Release boundary
 
