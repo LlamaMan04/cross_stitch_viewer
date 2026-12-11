@@ -105,6 +105,51 @@ void main() {
     expect(cache.acquire(_key(Object(), 0)), isNull);
   });
 
+  test('separates every static renderer setting and theme surface input', () {
+    final documentIdentity = Object();
+    final cache = PatternTilePictureCache();
+    addTearDown(cache.dispose);
+    final originalKey = _key(documentIdentity, 0);
+    cache.putAndAcquire(originalKey, _pictures(100))!.release();
+
+    for (final changedStyle in <PatternTilePictureStyle>[
+      const PatternTilePictureStyle(
+        showCellColor: false,
+        cellColorOpacity: 0.22,
+        showSymbols: true,
+        surfaceColor: Colors.white,
+      ),
+      const PatternTilePictureStyle(
+        showCellColor: true,
+        cellColorOpacity: 0.5,
+        showSymbols: true,
+        surfaceColor: Colors.white,
+      ),
+      const PatternTilePictureStyle(
+        showCellColor: true,
+        cellColorOpacity: 0.22,
+        showSymbols: false,
+        surfaceColor: Colors.white,
+      ),
+      const PatternTilePictureStyle(
+        showCellColor: true,
+        cellColorOpacity: 0.22,
+        showSymbols: true,
+        surfaceColor: Colors.black,
+      ),
+    ]) {
+      final changedKey = PatternTilePictureKey(
+        documentIdentity: documentIdentity,
+        coordinate: originalKey.coordinate,
+        renderLod: originalKey.renderLod,
+        cellSizeBucket: originalKey.cellSizeBucket,
+        style: changedStyle,
+      );
+
+      expect(cache.acquire(changedKey), isNull);
+    }
+  });
+
   test('retains scale-keyed entries so returning to a prior zoom can hit', () {
     final documentIdentity = Object();
     final cache = PatternTilePictureCache();

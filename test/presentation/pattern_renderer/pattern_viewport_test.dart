@@ -5,7 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stitch_scope/app/test_patterns/large_sample_pattern_fixture.dart';
 import 'package:stitch_scope/app/test_patterns/sample_pattern_fixture.dart';
 import 'package:stitch_scope/domain/pattern_document.dart';
+import 'package:stitch_scope/domain/progress_models.dart';
+import 'package:stitch_scope/domain/pattern_grid.dart';
 import 'package:stitch_scope/domain/value_objects.dart';
+import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_grid_geometry_cache.dart';
+import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_tile_picture_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_interaction.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_camera.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_render_selection.dart';
@@ -495,6 +499,92 @@ void main() {
     expect(camera.origin.dx.isFinite, isTrue);
     expect(camera.origin.dy.isFinite, isTrue);
   });
+
+  testWidgets(
+    'invalidates renderer caches for document and settings changes',
+    (tester) async {
+      final initialDocument = SamplePatternFixture.create();
+      const initialSettings = PatternRenderSettings(
+        showCellColor: true,
+        showGrid: true,
+      );
+      await _pumpViewport(
+        tester,
+        document: initialDocument,
+        settings: initialSettings,
+        theme: ThemeData(colorSchemeSeed: Colors.blue),
+      );
+
+      final initialPainter = _painter(
+        tester,
+        find.byKey(const ValueKey('pattern-grid-canvas')),
+      );
+      final tileCache = initialPainter.tilePictureCache!;
+      final gridCache = initialPainter.gridGeometryCache!;
+      final initialTileKey = _tileKey(initialPainter, initialDocument);
+      final initialGridKey = _gridKey(initialPainter, initialDocument);
+
+      expect(tileCache.contains(initialTileKey), isTrue);
+      expect(gridCache.acquire(initialGridKey), isNotNull);
+
+      await _pumpViewport(
+        tester,
+        document: initialDocument,
+        settings: initialSettings,
+        theme: ThemeData(
+          colorScheme: const ColorScheme.dark(),
+          fontFamily: 'Roboto',
+        ),
+      );
+
+      final themedPainter = _painter(
+        tester,
+        find.byKey(const ValueKey('pattern-grid-canvas')),
+      );
+      expect(tileCache.entryCount, greaterThan(0));
+      expect(gridCache.entryCount, greaterThan(0));
+
+      final replacementDocument = SamplePatternFixture.create();
+      await _pumpViewport(
+        tester,
+        document: replacementDocument,
+        settings: initialSettings,
+        theme: ThemeData(
+          colorScheme: const ColorScheme.dark(),
+          fontFamily: 'Roboto',
+        ),
+      );
+
+      expect(tileCache.contains(initialTileKey), isFalse);
+
+      const changedSettings = PatternRenderSettings(
+        showCellColor: false,
+        showGrid: true,
+      );
+      await _pumpViewport(
+        tester,
+        document: replacementDocument,
+        settings: changedSettings,
+        theme: ThemeData(
+          colorScheme: const ColorScheme.dark(),
+          fontFamily: 'Roboto',
+        ),
+      );
+
+      final settingsPainter = _painter(
+        tester,
+        find.byKey(const ValueKey('pattern-grid-canvas')),
+      );
+      expect(
+        tileCache.contains(_tileKey(themedPainter, replacementDocument)),
+        isFalse,
+      );
+      expect(
+        tileCache.contains(_tileKey(settingsPainter, replacementDocument)),
+        isTrue,
+      );
+    },
+  );
 }
 
 /// Builds a fixed-size application shell around a viewport document.
@@ -504,6 +594,64 @@ Widget _viewportApp(PatternDocument document) => MaterialApp(
     height: 300,
     child: PatternRenderView(document: document),
   ),
+);
+
+/// Pumps a stable viewport whose inherited theme and renderer inputs can vary.
+Future<void> _pumpViewport(
+  WidgetTester tester, {
+  required PatternDocument document,
+  required PatternRenderSettings settings,
+  required ThemeData theme,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      home: SizedBox(
+        width: 400,
+        height: 300,
+        child: PatternRenderView(document: document, settings: settings),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+/// Recreates the populated first-tile key from one painter's immutable inputs.
+PatternTilePictureKey _tileKey(
+  ViewportPatternPainter painter,
+  PatternDocument document,
+) => PatternTilePictureKey(
+  documentIdentity: document,
+  coordinate: const PatternTileCoordinate(0, 0),
+  renderLod: painter.renderLod,
+  cellSizeBucket: PatternTilePictureCache.quantizeCellSize(
+    painter.camera.cellSize,
+  ),
+  style: PatternTilePictureStyle(
+    showCellColor: painter.settings.showCellColor,
+    cellColorOpacity: painter.settings.cellColorOpacity,
+    showSymbols: painter.settings.showSymbols,
+    surfaceColor: painter.surfaceColor,
+  ),
+);
+
+/// Recreates the visible grid-cache key from one painter's immutable inputs.
+PatternGridGeometryKey _gridKey(
+  ViewportPatternPainter painter,
+  PatternDocument document,
+) => PatternGridGeometryKey(
+  bounds: painter.paintBounds,
+  dimensions: document.grid.dimensions,
+  cellSizeBucket: PatternTilePictureCache.quantizeCellSize(
+    painter.camera.cellSize,
+  ),
+  gridColor: Color(
+    int.parse(
+      'FF${painter.settings.gridColor.colorHex.substring(1)}',
+      radix: 16,
+    ),
+  ),
+  renderLod: painter.renderLod,
 );
 
 /// Reads the current viewport painter from the test canvas.

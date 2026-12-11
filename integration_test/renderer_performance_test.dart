@@ -202,7 +202,28 @@ Map<String, Object> _summarize(List<PatternRenderFrameMetrics> samples) {
     'maximumRasterMicros': maximum((sample) => sample.rasterDuration),
     'tileHits': total((sample) => sample.paint.tilePictureHits),
     'tileMisses': total((sample) => sample.paint.tilePictureMisses),
+    'tileHitRate': _rate(
+      total((sample) => sample.paint.tilePictureHits),
+      total((sample) => sample.paint.tilePictureHits) +
+          total((sample) => sample.paint.tilePictureMisses),
+    ),
+    'maximumSynchronousTileRecordings': samples.fold<int>(
+      0,
+      (maximum, sample) => maximum > sample.paint.tileRecordingsStarted
+          ? maximum
+          : sample.paint.tileRecordingsStarted,
+    ),
     'tileRecordings': total((sample) => sample.paint.tileRecordingsCompleted),
+    'tileEvictions': total((sample) => sample.paint.tilePictureEvictions),
+    'glyphPictureEvictions': total(
+      (sample) => sample.paint.glyphPictureCacheEvictions,
+    ),
+    'prefetchRequests': total((sample) => sample.paint.prefetchRequests),
+    'prefetchedTiles': total((sample) => sample.paint.prefetchedTiles),
+    'prefetchCompletionRate': _rate(
+      total((sample) => sample.paint.prefetchedTiles),
+      total((sample) => sample.paint.prefetchRequests),
+    ),
     'maximumDirectGlyphPaints': samples.fold<int>(
       0,
       (maximum, sample) => maximum > sample.paint.directGlyphPaintCount
@@ -224,3 +245,7 @@ Map<String, Object> _summarize(List<PatternRenderFrameMetrics> samples) {
     ),
   };
 }
+
+/// Returns a stable ratio without producing a non-finite JSON number.
+double _rate(int numerator, int denominator) =>
+    denominator == 0 ? 0 : numerator / denominator;

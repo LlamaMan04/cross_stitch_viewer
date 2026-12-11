@@ -67,6 +67,18 @@ void main() {
     expect(cache.evictionCount, 1);
   });
 
+  test('clears retained paths when grid renderer inputs are invalidated', () {
+    final cache = PatternGridGeometryCache();
+    addTearDown(cache.dispose);
+    final key = _key();
+
+    cache.put(key, _geometry());
+    cache.clear();
+
+    expect(cache.entryCount, 0);
+    expect(cache.acquire(key), isNull);
+  });
+
   test('replays tile-aligned grid paths after a camera translation', () {
     final document = SamplePatternFixture.create();
     final layouts = PatternGlyphLayoutCache();

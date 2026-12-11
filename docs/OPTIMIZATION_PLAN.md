@@ -263,7 +263,7 @@ Choose settings using worst-frame raster time and interaction smoothness, not av
 
 Keep platform-specific defaults only when the measurements demonstrate a meaningful difference and the configuration remains understandable.
 
-### Phase 6 — Functional, performance, and visual validation — **Partial; final validation remains open**
+### Phase 6 — Functional, performance, and visual validation — **Partial; target-device and manual validation remain open**
 
 #### 6.1 Functional validation
 
@@ -277,6 +277,10 @@ Run the full Flutter test suite and add focused tests for:
 - Grid-cache invalidation.
 - Theme, font, document, and renderer-setting invalidation.
 
+Focused renderer tests now cover these cache identities and invalidation paths,
+including every static tile-style input, glyph font-generation identity,
+document replacement, grid-cache clearing, and retained-picture lease safety.
+
 #### 6.2 Performance validation
 
 Use relative or platform-specific baselines rather than one brittle absolute timing threshold. Track:
@@ -289,6 +293,12 @@ Use relative or platform-specific baselines rather than one brittle absolute tim
 - Overlay candidates visited.
 - Worst raster frame at a tile boundary.
 
+`integration_test/renderer_performance_test.dart` emits each deterministic
+scenario's maximum synchronous recordings and direct glyph paints, tile hit
+rate, prefetch completion rate, tile and glyph evictions, overlay candidates,
+and worst build/raster frame. It deliberately has no cross-device timing
+threshold; compare saved target-device traces instead.
+
 #### 6.3 Visual validation
 
 Check symbols and overlays:
@@ -300,6 +310,11 @@ Check symbols and overlays:
 - After theme, font, and renderer-setting changes.
 
 Use golden or screenshot-based comparisons where practical, with targeted manual checks for native-picture scaling and text sharpness.
+
+Image-based renderer tests cover glyphs on both sides of tile edges throughout
+a scale bucket and the detail-to-grid transition. Target-device screenshot
+review remains required for native-picture scaling, text sharpness, document
+edges, empty cells, active gestures, and post-theme/font/settings changes.
 
 ## Recommended delivery order
 
