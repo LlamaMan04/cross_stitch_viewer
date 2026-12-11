@@ -14,6 +14,7 @@ import 'completed_cell_tile_index.dart';
 import 'selected_symbol_tile_index.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_glyph_picture_cache.dart';
+import '../cache/pattern_grid_geometry_cache.dart';
 import '../cache/pattern_symbol_render_cache.dart';
 import '../cache/pattern_tile_picture_cache.dart';
 import '../diagnostics/pattern_render_instrumentation.dart';
@@ -113,6 +114,10 @@ class _PatternViewportState extends State<PatternViewport> {
   /// Recorded glyph display lists shared by short-lived viewport painters.
   final PatternGlyphPictureCache _glyphPictureCache =
       PatternGlyphPictureCache();
+
+  /// Grid paths shared across short-lived painters during same-scale panning.
+  final PatternGridGeometryCache _gridGeometryCache =
+      PatternGridGeometryCache();
 
   /// Increments whenever inherited font or renderer inputs invalidate glyphs.
   int _glyphRendererGeneration = 0;
@@ -219,6 +224,7 @@ class _PatternViewportState extends State<PatternViewport> {
     _tilePrefetchCoordinator.dispose();
     _glyphLayoutCache.dispose();
     _glyphPictureCache.dispose();
+    _gridGeometryCache.dispose();
     super.dispose();
   }
 
@@ -231,6 +237,7 @@ class _PatternViewportState extends State<PatternViewport> {
       _staticFrameReuse.clear();
       _glyphLayoutCache.clear();
       _glyphPictureCache.clear();
+      _gridGeometryCache.clear();
       _glyphRendererGeneration++;
       _tilePrefetchCoordinator.invalidate();
     }
@@ -250,6 +257,7 @@ class _PatternViewportState extends State<PatternViewport> {
       _staticFrameReuse.clear();
       _tilePictureCache.clear();
       _glyphPictureCache.clear();
+      _gridGeometryCache.clear();
       _tilePrefetchCoordinator.invalidate();
     } else if (_staticTilePictureSettingsChanged(oldWidget.settings)) {
       // Only static fills and glyph contrast require picture invalidation.
@@ -257,6 +265,9 @@ class _PatternViewportState extends State<PatternViewport> {
       _tilePictureCache.clear();
       _glyphPictureCache.clear();
       _tilePrefetchCoordinator.invalidate();
+    }
+    if (_gridGeometrySettingsChanged(oldWidget.settings)) {
+      _gridGeometryCache.clear();
     }
     if (oldWidget.document != widget.document ||
         !_completedCellsMatch(widget.completedCells)) {
@@ -369,6 +380,7 @@ class _PatternViewportState extends State<PatternViewport> {
                         glyphPictureCache: _glyphPictureCache,
                         glyphRendererGeneration: _glyphRendererGeneration,
                         symbolRenderCache: _symbolRenderCache,
+                        gridGeometryCache: _gridGeometryCache,
                         tilePictureCache: _tilePictureCache,
                         tilePrefetchCoordinator: _tilePrefetchCoordinator,
                         renderLod: cameraController.renderLod,
@@ -444,6 +456,11 @@ class _PatternViewportState extends State<PatternViewport> {
       oldSettings.showCellColor != widget.settings.showCellColor ||
       oldSettings.cellColorOpacity != widget.settings.cellColorOpacity ||
       oldSettings.showSymbols != widget.settings.showSymbols;
+
+  /// Whether changed settings alter cached grid geometry or paint styling.
+  bool _gridGeometrySettingsChanged(PatternRenderSettings oldSettings) =>
+      oldSettings.showGrid != widget.settings.showGrid ||
+      oldSettings.gridColor != widget.settings.gridColor;
 
   /// Converts a persisted `#RRGGBB` grid preset into an opaque Flutter color.
   Color _gridColor(String colorHex) =>

@@ -174,11 +174,22 @@ class _CellFillBatch {
 /// Reports primitive and canvas-call counts for one batched layer.
 class _LayerBatchMetrics {
   /// Creates layer metrics, defaulting to an inactive layer.
-  const _LayerBatchMetrics({this.primitiveCount = 0, this.drawCallCount = 0});
+  const _LayerBatchMetrics({
+    this.primitiveCount = 0,
+    this.drawCallCount = 0,
+    this.recordedPathCount = 0,
+    this.replayedPathCount = 0,
+  });
 
   /// Number of source rectangles or lines accumulated into paths.
   final int primitiveCount;
 
   /// Number of paths submitted to the canvas.
   final int drawCallCount;
+
+  /// Number of paths constructed during this frame rather than replayed.
+  final int recordedPathCount;
+
+  /// Number of cached paths replayed during this frame.
+  final int replayedPathCount;
 }

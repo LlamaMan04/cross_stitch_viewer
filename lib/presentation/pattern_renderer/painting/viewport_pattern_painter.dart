@@ -11,6 +11,8 @@ import '../../../domain/progress_models.dart';
 import '../../../domain/value_objects.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_glyph_picture_cache.dart';
+import '../cache/pattern_grid_geometry_cache.dart';
+import '../cache/pattern_scale_bucket.dart';
 import '../cache/pattern_symbol_render_cache.dart';
 import '../cache/pattern_tile_picture_cache.dart';
 import '../tiles/pattern_static_frame_reuse.dart';
@@ -51,6 +53,7 @@ class ViewportPatternPainter extends CustomPainter {
     this.glyphPictureCache,
     this.glyphRendererGeneration = 0,
     required this.symbolRenderCache,
+    this.gridGeometryCache,
     required RenderLod renderLod,
     required this.completedOverviewCoordinates,
     this.pendingOverviewCoordinates,
@@ -162,6 +165,9 @@ class ViewportPatternPainter extends CustomPainter {
 
   /// Parsed symbol colors and fill paints shared across viewport painters.
   final PatternSymbolRenderCache symbolRenderCache;
+
+  /// Shared bounded cache of translation-invariant grid paths.
+  final PatternGridGeometryCache? gridGeometryCache;
 
   /// Shared bounded cache that survives short-lived painter delegates.
   final PatternTilePictureCache? tilePictureCache;
@@ -420,7 +426,8 @@ class ViewportPatternPainter extends CustomPainter {
               tilePrefetchCoordinator?.staleRequestCount ?? 0,
           dynamicOverlayCandidatesVisited: _dynamicOverlayCandidatesVisited,
           dynamicOverlayPrimitivesPainted: _dynamicOverlayPrimitivesPainted,
-          gridPathsRecorded: gridMetrics.drawCallCount,
+          gridPathsRecorded: gridMetrics.recordedPathCount,
+          gridPathsReplayed: gridMetrics.replayedPathCount,
           cameraOriginX: camera.origin.dx,
           cameraOriginY: camera.origin.dy,
           cameraCellSize: camera.cellSize,

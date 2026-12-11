@@ -211,7 +211,7 @@ unknown-thread tests. Renderer recording metrics cover sparse and dense
 selected-symbol and pending-completion batches, including out-of-bounds
 filtering. Existing rendering tests retain the completed-cell exclusion rule.
 
-### Phase 4 — Cache grid geometry — **Open**
+### Phase 4 — Cache grid geometry — **Complete**
 
 #### 4.1 Define grid cache keys
 
@@ -225,6 +225,10 @@ Create a bounded grid-geometry or grid-picture cache keyed by:
 
 Do not key on the exact camera origin. Camera translation must be applied during replay.
 
+Implemented with a viewport-owned, bounded LRU cache. Keys include the
+tile-aligned visible range, quantized cell size, grid color, LOD, and document
+dimensions; camera origin is intentionally excluded.
+
 #### 4.2 Record and replay grid geometry
 
 Prefer tile-local line geometry or pictures. Keep minor, major, and outside rules in separate paths/pictures when that avoids paint-state changes. Replay the cached geometry translated to the current camera origin.
@@ -233,9 +237,17 @@ Invalidate entries when grid color, visibility/settings, LOD, scale bucket, docu
 
 If native grid pictures are not beneficial on a target platform, retain cached line geometry and only rebuild the screen-space transform.
 
+Implemented with cached Dart `Path` geometry rather than native pictures. The
+painter replays document-local paths with the current camera translation and
+the small within-bucket scale adjustment, while preserving current stroke widths.
+
 #### 4.3 Add grid-cache tests
 
 Verify reuse across camera translations and invalidation after every key input changes. Check document edges, overview major-only rules, and scale-bucket changes.
+
+Focused tests cover key separation, LRU eviction, and reuse after camera
+translation. The existing grid batching tests continue to cover minor, major,
+and document-edge rule classification.
 
 ### Phase 5 — Tune tile size, cache budgets, and quantization — **Open; blocked on measured baselines**
 

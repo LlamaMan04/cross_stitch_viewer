@@ -18,15 +18,96 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
   /// Paints only visible minor, ten-cell, and document-edge rules.
   _LayerBatchMetrics _paintGrid(Canvas canvas) {
     if (visibleBounds.isEmpty) return const _LayerBatchMetrics();
-    _minorGridPaint.strokeWidth = math.min(1.0, camera.cellSize * 0.18);
-    _majorGridPaint.strokeWidth = math.min(2.0, camera.cellSize * 0.3);
-    _outsideGridPaint.strokeWidth = math.min(2.25, camera.cellSize * 0.38);
-    // Visible endpoints bound both the horizontal and vertical rule segments.
     final dimensions = document.grid.dimensions;
-    final left = camera.origin.dx + visibleBounds.startColumn * camera.cellSize;
-    final right = camera.origin.dx + visibleBounds.endColumn * camera.cellSize;
-    final top = camera.origin.dy + visibleBounds.startRow * camera.cellSize;
-    final bottom = camera.origin.dy + visibleBounds.endRow * camera.cellSize;
+    final alignedBounds = _tileAlignedGridBounds(visibleBounds, dimensions);
+    final cellSizeBucket = PatternScaleBucket.quantize(camera.cellSize);
+    final cacheKey = PatternGridGeometryKey(
+      bounds: alignedBounds,
+      dimensions: dimensions,
+      cellSizeBucket: cellSizeBucket,
+      gridColor: _gridColor,
+      renderLod: renderLod,
+    );
+    final cache = gridGeometryCache;
+    final cachedGeometry = cache?.acquire(cacheKey);
+    final geometry =
+        cachedGeometry ??
+        _recordGridGeometry(
+          bounds: alignedBounds,
+          dimensions: dimensions,
+          recordedCellSize: PatternScaleBucket.representativeSize(
+            cellSizeBucket,
+          ),
+        );
+    if (cachedGeometry == null) cache?.put(cacheKey, geometry);
+    final scale = camera.cellSize / geometry.recordedCellSize;
+    _configureGridPaints(scale);
+    canvas.save();
+    canvas.translate(camera.origin.dx, camera.origin.dy);
+    canvas.scale(scale, scale);
+    if (geometry.minorRuleCount > 0) {
+      canvas.drawPath(geometry.minorPath, _minorGridPaint);
+    }
+    if (geometry.majorRuleCount > 0) {
+      canvas.drawPath(geometry.majorPath, _majorGridPaint);
+    }
+    if (geometry.outsideRuleCount > 0) {
+      canvas.drawPath(geometry.outsidePath, _outsideGridPaint);
+    }
+    canvas.restore();
+    return _LayerBatchMetrics(
+      primitiveCount: geometry.ruleCount,
+      drawCallCount: geometry.drawCallCount,
+      recordedPathCount: cachedGeometry == null ? geometry.drawCallCount : 0,
+      replayedPathCount: cachedGeometry == null ? 0 : geometry.drawCallCount,
+    );
+  }
+
+  /// Configures unscaled path stroke widths for the current canvas transform.
+  void _configureGridPaints(double geometryScale) {
+    _minorGridPaint.strokeWidth =
+        math.min(1.0, camera.cellSize * 0.18) / geometryScale;
+    _majorGridPaint.strokeWidth =
+        math.min(2.0, camera.cellSize * 0.3) / geometryScale;
+    _outsideGridPaint.strokeWidth =
+        math.min(2.25, camera.cellSize * 0.38) / geometryScale;
+  }
+
+  /// Expands [bounds] to source-tile boundaries without exceeding [dimensions].
+  GridBounds _tileAlignedGridBounds(
+    GridBounds bounds,
+    PatternDimensions dimensions,
+  ) {
+    final tileSize = PatternGrid.tileSize;
+    final startRow = (bounds.startRow ~/ tileSize) * tileSize;
+    final startColumn = (bounds.startColumn ~/ tileSize) * tileSize;
+    final endRow = math.min(
+      dimensions.rows,
+      ((bounds.endRow + tileSize - 1) ~/ tileSize) * tileSize,
+    );
+    final endColumn = math.min(
+      dimensions.columns,
+      ((bounds.endColumn + tileSize - 1) ~/ tileSize) * tileSize,
+    );
+    return GridBounds(
+      startRow: startRow,
+      endRow: endRow,
+      startColumn: startColumn,
+      endColumn: endColumn,
+    );
+  }
+
+  /// Records tile-aligned grid paths in document-local coordinates.
+  PatternGridGeometry _recordGridGeometry({
+    required GridBounds bounds,
+    required PatternDimensions dimensions,
+    required double recordedCellSize,
+  }) {
+    // Tile-aligned endpoints allow camera translation without path rebuilding.
+    final left = bounds.startColumn * recordedCellSize;
+    final right = bounds.endColumn * recordedCellSize;
+    final top = bounds.startRow * recordedCellSize;
+    final bottom = bounds.endRow * recordedCellSize;
     final minorPath = Path();
     final majorPath = Path();
     final outsidePath = Path();
@@ -36,12 +117,12 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
 
     final overview = renderLod == RenderLod.overview;
     for (final row in _ruleCoordinates(
-      visibleBounds.startRow,
-      visibleBounds.endRow,
+      bounds.startRow,
+      bounds.endRow,
       overview,
       dimensions.rows,
     )) {
-      final y = camera.origin.dy + row * camera.cellSize;
+      final y = row * recordedCellSize;
       final path = _rulePath(
         coordinate: row,
         documentExtent: dimensions.rows,
@@ -61,12 +142,12 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
       }
     }
     for (final column in _ruleCoordinates(
-      visibleBounds.startColumn,
-      visibleBounds.endColumn,
+      bounds.startColumn,
+      bounds.endColumn,
       overview,
       dimensions.columns,
     )) {
-      final x = camera.origin.dx + column * camera.cellSize;
+      final x = column * recordedCellSize;
       final path = _rulePath(
         coordinate: column,
         documentExtent: dimensions.columns,
@@ -85,22 +166,14 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
         minorCount++;
       }
     }
-    var drawCallCount = 0;
-    if (minorCount > 0) {
-      canvas.drawPath(minorPath, _minorGridPaint);
-      drawCallCount++;
-    }
-    if (majorCount > 0) {
-      canvas.drawPath(majorPath, _majorGridPaint);
-      drawCallCount++;
-    }
-    if (outsideCount > 0) {
-      canvas.drawPath(outsidePath, _outsideGridPaint);
-      drawCallCount++;
-    }
-    return _LayerBatchMetrics(
-      primitiveCount: minorCount + majorCount + outsideCount,
-      drawCallCount: drawCallCount,
+    return PatternGridGeometry(
+      minorPath: minorPath,
+      majorPath: majorPath,
+      outsidePath: outsidePath,
+      minorRuleCount: minorCount,
+      majorRuleCount: majorCount,
+      outsideRuleCount: outsideCount,
+      recordedCellSize: recordedCellSize,
     );
   }
 
