@@ -68,17 +68,15 @@ class PatternStaticFrameReuse {
       _tiles.keys.where((tile) => _intersects(tile, bounds)).toSet();
 
   /// Replays retained fill or glyph pictures, clipped to the document extent.
-  int paintLayer({
+  void paintLayer({
     required ui.Canvas canvas,
     required PatternCamera camera,
     required GridBounds bounds,
     required PatternDimensions dimensions,
     required ui.Picture? Function(PatternTilePictures pictures) pictureFor,
-    required int Function(PatternTilePictures pictures) countFor,
   }) {
     final retainedCamera = _camera;
-    if (retainedCamera == null || bounds.isEmpty) return 0;
-    var count = 0;
+    if (retainedCamera == null || bounds.isEmpty) return;
     canvas.save();
     canvas.clipRect(
       ui.Rect.fromLTWH(
@@ -104,10 +102,8 @@ class PatternStaticFrameReuse {
       canvas.scale(camera.cellSize / entry.value.recordedCellSize);
       canvas.drawPicture(picture);
       canvas.restore();
-      count += countFor(pictures);
     }
     canvas.restore();
-    return count;
   }
 
   /// Releases every retained cache lease exactly once.

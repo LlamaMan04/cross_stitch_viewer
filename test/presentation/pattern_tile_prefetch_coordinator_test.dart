@@ -44,11 +44,10 @@ void main() {
       requestRepaint: () {},
     );
 
-    expect(coordinator.requestCount, coordinator.queuedRequestCount);
     expect(coordinator.queuedRequestCount, greaterThan(1));
     callbacks.removeAt(0)(Duration.zero);
     expect(recordings, 1);
-    expect(coordinator.prefetchedTileCount, 1);
+
     expect(coordinator.queuedRequestCount, greaterThan(0));
   });
 
@@ -80,7 +79,6 @@ void main() {
       requestRepaint: () {},
     );
 
-    expect(coordinator.cancelledRequestCount, greaterThan(0));
     callbacks.removeAt(0)(Duration.zero);
     expect(recordings, lessThanOrEqualTo(coordinator.maximumTilesPerFrame));
   });
@@ -114,9 +112,7 @@ PatternStaticTileRecorder _recorder(
           return PatternTilePictures(
             fillPicture: pictureRecorder.endRecording(),
             glyphPicture: null,
-            cellFillCount: 1,
-            cellFillSourceDrawCalls: 1,
-            glyphCount: 0,
+
             estimatedByteSize: 1,
           );
         },

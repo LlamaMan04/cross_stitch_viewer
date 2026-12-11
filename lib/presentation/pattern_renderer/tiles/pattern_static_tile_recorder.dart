@@ -30,9 +30,7 @@ class PatternStaticTileResolution {
     this.lease,
     this.cells,
     this.temporaryPictures,
-    required this.cacheHit,
-    required this.cacheMiss,
-    required this.cacheBypass,
+
     required this.recordingStarted,
     required this.recordingCompleted,
     required this.recordingRejected,
@@ -49,15 +47,6 @@ class PatternStaticTileResolution {
 
   /// Pictures rejected by the cache and owned until [release].
   final PatternTilePictures? temporaryPictures;
-
-  /// Whether a retained cache entry supplied this result.
-  final bool cacheHit;
-
-  /// Whether an enabled cache had no matching retained entry.
-  final bool cacheMiss;
-
-  /// Whether cache reuse was deliberately bypassed for this result.
-  final bool cacheBypass;
 
   /// Whether this result began recording a tile picture.
   final bool recordingStarted;
@@ -175,9 +164,7 @@ class PatternStaticTileRecorder {
       return PatternStaticTileResolution._(
         source: PatternStaticTileResolutionSource.cached,
         lease: lease,
-        cacheHit: true,
-        cacheMiss: false,
-        cacheBypass: false,
+
         recordingStarted: false,
         recordingCompleted: false,
         recordingRejected: false,
@@ -189,9 +176,7 @@ class PatternStaticTileRecorder {
       return PatternStaticTileResolution._(
         source: PatternStaticTileResolutionSource.direct,
         cells: cells,
-        cacheHit: false,
-        cacheMiss: cache.reuseEnabled,
-        cacheBypass: !cache.reuseEnabled,
+
         recordingStarted: false,
         recordingCompleted: false,
         recordingRejected: false,
@@ -208,9 +193,7 @@ class PatternStaticTileRecorder {
       return PatternStaticTileResolution._(
         source: PatternStaticTileResolutionSource.cached,
         lease: insertedLease,
-        cacheHit: false,
-        cacheMiss: true,
-        cacheBypass: false,
+
         recordingStarted: true,
         recordingCompleted: true,
         recordingRejected: false,
@@ -219,9 +202,7 @@ class PatternStaticTileRecorder {
     return PatternStaticTileResolution._(
       source: PatternStaticTileResolutionSource.temporary,
       temporaryPictures: pictures,
-      cacheHit: false,
-      cacheMiss: true,
-      cacheBypass: false,
+
       recordingStarted: true,
       recordingCompleted: true,
       recordingRejected: true,

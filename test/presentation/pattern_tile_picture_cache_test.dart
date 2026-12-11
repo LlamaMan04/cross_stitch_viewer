@@ -30,7 +30,7 @@ void main() {
 
     expect(cache.entryCount, 2);
     expect(cache.estimatedBytes, 200);
-    expect(cache.evictionCount, 1);
+
     expect(cache.acquire(secondKey), isNull);
     final retainedLease = cache.acquire(firstKey);
     expect(retainedLease, isNotNull);
@@ -209,9 +209,7 @@ PatternTilePictures _pictures(int estimatedByteSize) {
   return PatternTilePictures(
     fillPicture: recorder.endRecording(),
     glyphPicture: null,
-    cellFillCount: 1,
-    cellFillSourceDrawCalls: 1,
-    glyphCount: 0,
+
     estimatedByteSize: estimatedByteSize,
   );
 }

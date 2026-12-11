@@ -3,21 +3,20 @@ part of '../viewport_pattern_painter.dart';
 /// Paints populated cell fills and symbol glyphs for the viewport painter.
 extension _ViewportPatternPainterCells on ViewportPatternPainter {
   /// Paints configured thread-color fills for visible populated cells.
-  _LayerBatchMetrics _paintCellFills(Canvas canvas) {
+  bool _paintCellFills(Canvas canvas) {
     if (!settings.showCellColor || renderLod == RenderLod.overview) {
-      return const _LayerBatchMetrics();
+      return false;
     }
     return _paintCellFillsForCells(canvas, _visibleCells, _cellRect);
   }
 
   /// Batches thread-color fills for [cells] using caller-supplied rectangles.
-  _LayerBatchMetrics _paintCellFillsForCells(
+  bool _paintCellFillsForCells(
     Canvas canvas,
     Iterable<StitchCell> cells,
     Rect Function(StitchCell cell) rectForCell,
   ) {
     final batches = <int, _CellFillBatch>{};
-    var fillCount = 0;
     for (final cell in cells) {
       final fillPaint = symbolRenderCache.fillPaintFor(
         cell.symbolId,
@@ -30,15 +29,11 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
         () => _CellFillBatch(fillPaint),
       );
       batch.path.addRect(rectForCell(cell));
-      fillCount++;
     }
     for (final batch in batches.values) {
       canvas.drawPath(batch.path, batch.paint);
     }
-    return _LayerBatchMetrics(
-      primitiveCount: fillCount,
-      drawCallCount: batches.length,
-    );
+    return batches.isNotEmpty;
   }
 
   /// Paints glyphs after dynamic overlays so symbols remain legible.
@@ -206,4 +201,16 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
       rect.center - Offset(textPainter.width / 2, textPainter.height / 2),
     );
   }
+}
+
+/// Accumulates same-color cell rectangles into one canvas path.
+class _CellFillBatch {
+  /// Creates a fill batch with its shared paint.
+  _CellFillBatch(this.paint);
+
+  /// Shared paint for the rectangles.
+  final Paint paint;
+
+  /// Rectangles sharing the paint.
+  final Path path = Path();
 }

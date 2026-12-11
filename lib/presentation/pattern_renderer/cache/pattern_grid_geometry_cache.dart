@@ -88,15 +88,6 @@ class PatternGridGeometry {
 
   /// Cell size used for the coordinates stored in these paths.
   final double recordedCellSize;
-
-  /// Total line primitives represented by all cached paths.
-  int get ruleCount => minorRuleCount + majorRuleCount + outsideRuleCount;
-
-  /// Number of non-empty paths that will be replayed.
-  int get drawCallCount =>
-      (minorRuleCount > 0 ? 1 : 0) +
-      (majorRuleCount > 0 ? 1 : 0) +
-      (outsideRuleCount > 0 ? 1 : 0);
 }
 
 /// Bounded least-recently-used cache for translation-invariant grid paths.
@@ -112,36 +103,17 @@ class PatternGridGeometryCache {
   final LinkedHashMap<PatternGridGeometryKey, PatternGridGeometry> _entries =
       LinkedHashMap<PatternGridGeometryKey, PatternGridGeometry>();
 
-  /// Successful lookups recorded for diagnostics and focused tests.
-  int _hitCount = 0;
-
-  /// Unsuccessful lookups recorded for diagnostics and focused tests.
-  int _missCount = 0;
-
-  /// Budget-driven removals recorded for diagnostics and focused tests.
-  int _evictionCount = 0;
-
   /// Number of retained grid geometries.
   int get entryCount => _entries.length;
-
-  /// Total successful lookup count.
-  int get hitCount => _hitCount;
-
-  /// Total unsuccessful lookup count.
-  int get missCount => _missCount;
-
-  /// Total least-recently-used removals.
-  int get evictionCount => _evictionCount;
 
   /// Returns and promotes the geometry for [key], or records a miss.
   PatternGridGeometry? acquire(PatternGridGeometryKey key) {
     final geometry = _entries.remove(key);
     if (geometry == null) {
-      _missCount++;
       return null;
     }
     _entries[key] = geometry;
-    _hitCount++;
+
     return geometry;
   }
 
@@ -151,7 +123,6 @@ class PatternGridGeometryCache {
     _entries[key] = geometry;
     while (_entries.length > maximumEntries) {
       _entries.remove(_entries.keys.first);
-      _evictionCount++;
     }
   }
 

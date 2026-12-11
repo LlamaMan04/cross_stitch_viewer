@@ -28,7 +28,6 @@ import '../viewport/render_lod.dart';
 
 part 'parts/viewport_pattern_painter_cells.dart';
 part 'parts/viewport_pattern_painter_grid.dart';
-part 'parts/viewport_pattern_painter_metrics.dart';
 part 'parts/viewport_pattern_painter_overlays.dart';
 part 'parts/viewport_pattern_painter_overview.dart';
 part 'parts/viewport_pattern_painter_tiles.dart';
@@ -57,7 +56,6 @@ class ViewportPatternPainter extends CustomPainter {
     required RenderLod renderLod,
     required this.completedOverviewCoordinates,
     this.pendingOverviewCoordinates,
-    this.onBatchMetrics,
     this.tilePictureCache,
     this.tilePrefetchCoordinator,
     this.cameraController,
@@ -185,9 +183,6 @@ class ViewportPatternPainter extends CustomPainter {
   /// Optional pre-indexed pending completion blocks by overview resolution.
   final Map<int, Set<PatternTileCoordinate>>? pendingOverviewCoordinates;
 
-  /// Optional profiling hook called after the batched layers are painted.
-  final ValueChanged<PatternRenderBatchMetrics>? onBatchMetrics;
-
   /// Completed-cell color and opacity resolved once for this paint delegate.
   late final Color _completedOverlayColor = _parseColor(
     settings.completedCellColor.colorHex,
@@ -223,12 +218,6 @@ class ViewportPatternPainter extends CustomPainter {
 
   /// Populated cells cached for all layers in the current visible range.
   List<StitchCell>? _cachedVisibleCells;
-
-  /// Dynamic-overlay candidates inspected while painting the current frame.
-  int _dynamicOverlayCandidatesVisited = 0;
-
-  /// Dynamic-overlay primitives submitted while painting the current frame.
-  int _dynamicOverlayPrimitivesPainted = 0;
 
   /// Visible cells materialized once and refreshed only when bounds change.
   List<StitchCell> get _visibleCells {
@@ -277,7 +266,6 @@ class ViewportPatternPainter extends CustomPainter {
     for (final coordinate in completedCellTileIndex.coordinatesIntersecting(
       visibleBounds,
     )) {
-      _dynamicOverlayCandidatesVisited++;
       final cell = document.grid.cellAt(coordinate);
       if (cell != null) yield cell;
     }
@@ -294,7 +282,6 @@ class ViewportPatternPainter extends CustomPainter {
       selectedThreadId,
       visibleBounds,
     )) {
-      _dynamicOverlayCandidatesVisited++;
       final isExcludedCompletedCell =
           !settings.includeCompletedCellsInSelection &&
           completedCells.contains(cell.coordinate);
@@ -307,15 +294,12 @@ class ViewportPatternPainter extends CustomPainter {
   /// Paints the visible document background, cells, glyphs, and grid rules.
   @override
   void paint(Canvas canvas, Size size) {
-    _dynamicOverlayCandidatesVisited = 0;
-    _dynamicOverlayPrimitivesPainted = 0;
     canvas.drawRect(Offset.zero & size, Paint()..color = surfaceColor);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _paintDocumentBackground(canvas);
-    var drawCallCount = 2;
     if (renderLod == RenderLod.overview) {
-      drawCallCount += _paintOverviewTiles(canvas);
+      _paintOverviewTiles(canvas);
     }
     final recorder = createStaticTileRecorder();
     final reuse = staticFrameReuse;
@@ -331,112 +315,42 @@ class ViewportPatternPainter extends CustomPainter {
         ? null
         : _prepareStaticTileFrame(excludedCoordinates: retainedCoordinates);
     try {
-      final retainedFillCount = canReplayRetainedFrame
-          ? reuse!.paintLayer(
-              canvas: canvas,
-              camera: camera,
-              bounds: visibleBounds,
-              dimensions: document.grid.dimensions,
-              pictureFor: (pictures) => pictures.fillPicture,
-              countFor: (pictures) => pictures.cellFillCount,
-            )
-          : 0;
-      final fillMetrics = staticTileFrame == null
-          ? _paintCellFills(canvas)
-          : staticTileFrame.paintFills(canvas, this);
-      drawCallCount += fillMetrics.drawCallCount;
-      final completedMetrics = settings.showCompletedCellOverlay
-          ? _paintCompletedCells(canvas)
-          : const _LayerBatchMetrics();
-      drawCallCount += completedMetrics.drawCallCount;
-      final selectedMetrics = _paintSelectedSymbol(canvas);
-      drawCallCount += selectedMetrics.drawCallCount;
-      final completionSelectionMetrics = _paintCompletionSelection(canvas);
-      drawCallCount += completionSelectionMetrics.drawCallCount;
-      final glyphMetrics = staticTileFrame == null
-          ? _LayerBatchMetrics(
-              primitiveCount: _paintGlyphs(canvas),
-              drawCallCount:
-                  renderLod == RenderLod.detail && settings.showSymbols
-                  ? _cachedVisibleCells?.length ?? 0
-                  : 0,
-            )
-          : staticTileFrame.paintGlyphs(canvas, this);
-      final retainedGlyphCount = canReplayRetainedFrame
-          ? reuse!.paintLayer(
-              canvas: canvas,
-              camera: camera,
-              bounds: visibleBounds,
-              dimensions: document.grid.dimensions,
-              pictureFor: (pictures) => pictures.glyphPicture,
-              countFor: (pictures) => pictures.glyphCount,
-            )
-          : 0;
-      drawCallCount += glyphMetrics.drawCallCount;
-      final gridMetrics = settings.showGrid
-          ? _paintGrid(canvas)
-          : const _LayerBatchMetrics();
-      drawCallCount += gridMetrics.drawCallCount;
-      if (settings.showRegions) {
-        drawCallCount += _paintRegions(canvas);
+      if (canReplayRetainedFrame) {
+        reuse!.paintLayer(
+          canvas: canvas,
+          camera: camera,
+          bounds: visibleBounds,
+          dimensions: document.grid.dimensions,
+          pictureFor: (pictures) => pictures.fillPicture,
+        );
       }
-      drawCallCount += _paintBackstitches(canvas);
+      if (staticTileFrame == null) {
+        _paintCellFills(canvas);
+      } else {
+        staticTileFrame.paintFills(canvas, this);
+      }
+      if (settings.showCompletedCellOverlay) _paintCompletedCells(canvas);
+      _paintSelectedSymbol(canvas);
+      _paintCompletionSelection(canvas);
+      if (staticTileFrame == null) {
+        _paintGlyphs(canvas);
+      } else {
+        staticTileFrame.paintGlyphs(canvas, this);
+      }
+      if (canReplayRetainedFrame) {
+        reuse!.paintLayer(
+          canvas: canvas,
+          camera: camera,
+          bounds: visibleBounds,
+          dimensions: document.grid.dimensions,
+          pictureFor: (pictures) => pictures.glyphPicture,
+        );
+      }
+      if (settings.showGrid) _paintGrid(canvas);
+      if (settings.showRegions) _paintRegions(canvas);
+      _paintBackstitches(canvas);
       _submitTilePrefetch();
       canvas.restore();
-      onBatchMetrics?.call(
-        PatternRenderBatchMetrics(
-          cellFillCount: fillMetrics.primitiveCount + retainedFillCount,
-          cellFillDrawCalls: fillMetrics.drawCallCount,
-          gridRuleCount: gridMetrics.primitiveCount,
-          gridDrawCalls: gridMetrics.drawCallCount,
-          visibleCellCount: renderLod == RenderLod.overview
-              ? 0
-              : staticTileFrame?.visibleCellCount ??
-                    _cachedVisibleCells?.length ??
-                    0,
-          glyphCount: glyphMetrics.primitiveCount + retainedGlyphCount,
-          drawCallCount: drawCallCount,
-          tilePictureHits: staticTileFrame?.cacheHitCount ?? 0,
-          tilePictureMisses: staticTileFrame?.cacheMissCount ?? 0,
-          tilePictureCacheEntries: tilePictureCache?.entryCount ?? 0,
-          tilePictureCacheBytes: tilePictureCache?.estimatedBytes ?? 0,
-          tilePictureEvictions: tilePictureCache?.evictionCount ?? 0,
-          glyphPictureCacheEntries: glyphPictureCache?.entryCount ?? 0,
-          glyphPictureCacheBytes: glyphPictureCache?.estimatedBytes ?? 0,
-          glyphPictureCacheHits: glyphPictureCache?.hitCount ?? 0,
-          glyphPictureCacheMisses: glyphPictureCache?.missCount ?? 0,
-          glyphPictureCacheEvictions: glyphPictureCache?.evictionCount ?? 0,
-          tilePictureBypasses: staticTileFrame?.cacheBypassCount ?? 0,
-          directCellFillCount:
-              staticTileFrame?.directCellFillCountFor(this) ??
-              fillMetrics.primitiveCount,
-          directGlyphPaintCount:
-              staticTileFrame?.directGlyphPaintCountFor(this) ??
-              glyphMetrics.primitiveCount,
-          tileRecordingsStarted: staticTileFrame?.recordingsStarted ?? 0,
-          tileRecordingsCompleted: staticTileFrame?.recordingsCompleted ?? 0,
-          tileRecordingsRejected: staticTileFrame?.recordingsRejected ?? 0,
-          tileRecordingsQueued:
-              tilePrefetchCoordinator?.queuedRequestCount ?? 0,
-          prefetchRequests: tilePrefetchCoordinator?.requestCount ?? 0,
-          prefetchedTiles: tilePrefetchCoordinator?.prefetchedTileCount ?? 0,
-          cancelledPrefetchRequests:
-              tilePrefetchCoordinator?.cancelledRequestCount ?? 0,
-          stalePrefetchRequests:
-              tilePrefetchCoordinator?.staleRequestCount ?? 0,
-          dynamicOverlayCandidatesVisited: _dynamicOverlayCandidatesVisited,
-          dynamicOverlayPrimitivesPainted: _dynamicOverlayPrimitivesPainted,
-          gridPathsRecorded: gridMetrics.recordedPathCount,
-          gridPathsReplayed: gridMetrics.replayedPathCount,
-          cameraOriginX: camera.origin.dx,
-          cameraOriginY: camera.origin.dy,
-          cameraCellSize: camera.cellSize,
-          renderLod: renderLod,
-          interactionState:
-              cameraController?.interactionState ??
-              PatternViewportInteractionState.settled,
-        ),
-      );
       if (recorder != null &&
           cameraController?.interactionState ==
               PatternViewportInteractionState.settled) {

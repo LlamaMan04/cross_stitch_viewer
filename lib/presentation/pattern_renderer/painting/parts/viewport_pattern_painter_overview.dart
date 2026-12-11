@@ -3,7 +3,7 @@ part of '../viewport_pattern_painter.dart';
 /// Paints summary-density layers used at overview zoom levels.
 extension _ViewportPatternPainterOverview on ViewportPatternPainter {
   /// Paints density plus dynamic tile accents without enumerating tile cells.
-  int _paintOverviewTiles(Canvas canvas) {
+  void _paintOverviewTiles(Canvas canvas) {
     final levels = resolveOverviewRenderLevels(cellSize: camera.cellSize);
     final fineSummaries = List<PatternTileSummary>.unmodifiable(
       document.grid.overviewSummariesIntersecting(
@@ -19,42 +19,33 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
             ),
           )
         : fineSummaries;
-    var drawCallCount = _paintOverviewDensityLayer(
-      canvas,
-      fineSummaries,
-      1 - levels.coarseWeight,
-    );
+    _paintOverviewDensityLayer(canvas, fineSummaries, 1 - levels.coarseWeight);
     if (levels.blendsLevels) {
-      drawCallCount += _paintOverviewDensityLayer(
-        canvas,
-        coarseSummaries,
-        levels.coarseWeight,
-      );
+      _paintOverviewDensityLayer(canvas, coarseSummaries, levels.coarseWeight);
     }
-    drawCallCount += _paintOverviewAccents(
+    _paintOverviewAccents(
       canvas,
       fineSummaries,
       levels.fineBlockSize,
       1 - levels.coarseWeight,
     );
     if (levels.blendsLevels) {
-      drawCallCount += _paintOverviewAccents(
+      _paintOverviewAccents(
         canvas,
         coarseSummaries,
         levels.coarseBlockSize,
         levels.coarseWeight,
       );
     }
-    return drawCallCount;
   }
 
   /// Paints one summary resolution with the supplied cross-fade [opacity].
-  int _paintOverviewDensityLayer(
+  void _paintOverviewDensityLayer(
     Canvas canvas,
     Iterable<PatternTileSummary> summaries,
     double opacity,
   ) {
-    if (opacity <= 0) return 0;
+    if (opacity <= 0) return;
     final positions = <Offset>[];
     final colors = <Color>[];
     for (final summary in summaries) {
@@ -80,13 +71,12 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
           : _gridColor.withValues(alpha: 0.18 * density * opacity);
       _addOverviewRectVertices(positions, colors, tileRect, densityColor);
     }
-    if (positions.isEmpty) return 0;
+    if (positions.isEmpty) return;
     canvas.drawVertices(
       ui.Vertices(ui.VertexMode.triangles, positions, colors: colors),
       ui.BlendMode.srcOver,
       _overviewDensityPaint,
     );
-    return 1;
   }
 
   /// Appends two colored triangles that cover one overview summary rectangle.
@@ -113,13 +103,13 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
   }
 
   /// Paints dynamic completion and pending-selection accents at one summary level.
-  int _paintOverviewAccents(
+  void _paintOverviewAccents(
     Canvas canvas,
     Iterable<PatternTileSummary> summaries,
     int blockSize,
     double opacity,
   ) {
-    if (opacity <= 0) return 0;
+    if (opacity <= 0) return;
     final pendingPaint = Paint()
       ..color = completionSelectionColor.withValues(alpha: 0.4 * opacity);
     final completedPaint = Paint()
@@ -155,16 +145,12 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
         hasPendingTiles = true;
       }
     }
-    var drawCallCount = 0;
     if (hasCompletedTiles) {
       canvas.drawPath(completedPath, completedPaint);
-      drawCallCount++;
     }
     if (hasPendingTiles) {
       canvas.drawPath(pendingPath, pendingPaint);
-      drawCallCount++;
     }
-    return drawCallCount;
   }
 
   /// Calculates the full screen-space rectangle occupied by one summary.

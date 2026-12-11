@@ -64,7 +64,6 @@ void main() {
     expect(cache.acquire(second), isNull);
     expect(cache.acquire(first), isNotNull);
     expect(cache.acquire(third), isNotNull);
-    expect(cache.evictionCount, 1);
   });
 
   test('clears retained paths when grid renderer inputs are invalidated', () {
@@ -85,28 +84,19 @@ void main() {
     final cache = PatternGridGeometryCache();
     addTearDown(layouts.dispose);
     addTearDown(cache.dispose);
-    PatternRenderBatchMetrics? initialMetrics;
-    PatternRenderBatchMetrics? translatedMetrics;
 
     _paint(
       document: document,
       layouts: layouts,
       gridCache: cache,
       camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
-      metrics: (value) => initialMetrics = value,
     );
     _paint(
       document: document,
       layouts: layouts,
       gridCache: cache,
       camera: const PatternCamera(cellSize: 40, origin: Offset(12, -8)),
-      metrics: (value) => translatedMetrics = value,
     );
-
-    expect(initialMetrics?.gridPathsRecorded, greaterThan(0));
-    expect(initialMetrics?.gridPathsReplayed, 0);
-    expect(translatedMetrics?.gridPathsRecorded, 0);
-    expect(translatedMetrics?.gridPathsReplayed, greaterThan(0));
     expect(cache.entryCount, 1);
   });
 
@@ -116,7 +106,6 @@ void main() {
     final cache = PatternGridGeometryCache();
     addTearDown(layouts.dispose);
     addTearDown(cache.dispose);
-    PatternRenderBatchMetrics? metrics;
 
     _paint(
       document: document,
@@ -130,11 +119,7 @@ void main() {
         endColumn: 32,
       ),
       renderLod: RenderLod.overview,
-      metrics: (value) => metrics = value,
     );
-
-    expect(metrics?.gridRuleCount, 8);
-    expect(metrics?.gridPathsRecorded, greaterThan(0));
   });
 }
 
@@ -187,7 +172,6 @@ void _paint({
     endColumn: 5,
   ),
   RenderLod renderLod = RenderLod.grid,
-  required ValueChanged<PatternRenderBatchMetrics> metrics,
 }) {
   final painter = ViewportPatternPainter(
     document: document,
@@ -205,7 +189,6 @@ void _paint({
     gridGeometryCache: gridCache,
     renderLod: renderLod,
     completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-    onBatchMetrics: metrics,
   );
   final recorder = PictureRecorder();
 

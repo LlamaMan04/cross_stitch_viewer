@@ -17,7 +17,6 @@ import '../cache/pattern_glyph_picture_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
 import '../cache/pattern_symbol_render_cache.dart';
 import '../cache/pattern_tile_picture_cache.dart';
-import '../diagnostics/pattern_render_instrumentation.dart';
 import '../painting/viewport_pattern_painter.dart';
 import '../painting/viewport_ruler_painter.dart';
 import '../tiles/pattern_static_frame_reuse.dart';
@@ -135,9 +134,6 @@ class _PatternViewportState extends State<PatternViewport> {
   /// Parsed symbol colors and fill paints shared across viewport painters.
   late PatternSymbolRenderCache _symbolRenderCache;
 
-  /// Optional debug-only sink for renderer counters and frame timings.
-  PatternRenderInstrumentation? _instrumentation;
-
   /// Debounces wheel zoom before allowing a settling cache-population frame.
   Timer? _wheelInteractionTimer;
 
@@ -205,8 +201,6 @@ class _PatternViewportState extends State<PatternViewport> {
     super.initState();
     _symbolRenderCache = PatternSymbolRenderCache(widget.document);
     _selectedSymbolTileIndex = SelectedSymbolTileIndex(widget.document);
-    _instrumentation = PatternRenderInstrumentation.createIfEnabled();
-    _instrumentation?.attach();
     _replaceCompletedCellIndexes(widget.completedCells);
     _pendingOverviewCoordinates = _indexOverviewCoordinates(
       widget.completionSelection.coordinates,
@@ -217,7 +211,6 @@ class _PatternViewportState extends State<PatternViewport> {
   @override
   void dispose() {
     _wheelInteractionTimer?.cancel();
-    _instrumentation?.dispose();
     _cameraController?.dispose();
     _staticFrameReuse.clear();
     _tilePictureCache.dispose();
@@ -393,7 +386,6 @@ class _PatternViewportState extends State<PatternViewport> {
                         maximumSynchronousTileRecordingsDuringPan:
                             widget.maximumSynchronousTileRecordingsDuringPan,
                         staticFrameReuse: _staticFrameReuse,
-                        onBatchMetrics: _instrumentation?.recordPaint,
                       ),
                       child: const SizedBox.expand(),
                     ),

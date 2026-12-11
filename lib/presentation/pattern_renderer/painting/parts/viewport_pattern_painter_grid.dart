@@ -16,8 +16,8 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
   }
 
   /// Paints only visible minor, ten-cell, and document-edge rules.
-  _LayerBatchMetrics _paintGrid(Canvas canvas) {
-    if (visibleBounds.isEmpty) return const _LayerBatchMetrics();
+  void _paintGrid(Canvas canvas) {
+    if (visibleBounds.isEmpty) return;
     final dimensions = document.grid.dimensions;
     final alignedBounds = _tileAlignedGridBounds(visibleBounds, dimensions);
     final cellSizeBucket = PatternScaleBucket.quantize(camera.cellSize);
@@ -55,12 +55,6 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
       canvas.drawPath(geometry.outsidePath, _outsideGridPaint);
     }
     canvas.restore();
-    return _LayerBatchMetrics(
-      primitiveCount: geometry.ruleCount,
-      drawCallCount: geometry.drawCallCount,
-      recordedPathCount: cachedGeometry == null ? geometry.drawCallCount : 0,
-      replayedPathCount: cachedGeometry == null ? 0 : geometry.drawCallCount,
-    );
   }
 
   /// Configures unscaled path stroke widths for the current canvas transform.

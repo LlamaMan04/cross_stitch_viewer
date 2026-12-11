@@ -41,8 +41,7 @@ void main() {
 
     expect(key.documentIdentity, same(document));
     expect(key.coordinate, const PatternTileCoordinate(0, 0));
-    expect(first.cacheMiss, isTrue);
-    expect(first.cacheHit, isFalse);
+
     expect(first.recordingCompleted, isTrue);
     expect(first.pictures, isNotNull);
     first.release();
@@ -50,7 +49,7 @@ void main() {
     final second = recorder.resolve(const PatternTileCoordinate(0, 0));
 
     expect(recordingCount, 1);
-    expect(second.cacheHit, isTrue);
+
     expect(second.recordingStarted, isFalse);
     second.release();
   });
@@ -84,7 +83,7 @@ void main() {
     expect(result.source, PatternStaticTileResolutionSource.direct);
     expect(result.cells, isNotEmpty);
     expect(result.pictures, isNull);
-    expect(result.cacheMiss, isTrue);
+
     expect(recordingCount, 0);
     result.release();
   });
@@ -120,8 +119,7 @@ void main() {
       );
 
       expect(result.source, PatternStaticTileResolutionSource.direct);
-      expect(result.cacheMiss, isTrue);
-      expect(result.cacheBypass, isFalse);
+
       expect(recordingCount, 0);
       expect(cache.entryCount, 0);
       result.release();
@@ -168,9 +166,7 @@ PatternTilePictures _pictures({int estimatedByteSize = 1}) {
   return PatternTilePictures(
     fillPicture: pictureRecorder.endRecording(),
     glyphPicture: null,
-    cellFillCount: 1,
-    cellFillSourceDrawCalls: 1,
-    glyphCount: 0,
+
     estimatedByteSize: estimatedByteSize,
   );
 }

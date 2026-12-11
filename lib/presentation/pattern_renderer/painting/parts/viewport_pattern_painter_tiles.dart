@@ -15,12 +15,7 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
     if (query.isEmpty) return const _StaticTileFrame();
 
     final contents = <_StaticTileContent>[];
-    var cacheHitCount = 0;
-    var cacheMissCount = 0;
-    var cacheBypassCount = 0;
     var recordingsStarted = 0;
-    var recordingsCompleted = 0;
-    var recordingsRejected = 0;
     final isPanning =
         cameraController?.interactionState ==
         PatternViewportInteractionState.panning;
@@ -45,12 +40,7 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
           coordinate,
           allowRecording: mayRecordSynchronously,
         );
-        if (resolution.cacheHit) cacheHitCount++;
-        if (resolution.cacheMiss) cacheMissCount++;
-        if (resolution.cacheBypass) cacheBypassCount++;
         if (resolution.recordingStarted) recordingsStarted++;
-        if (resolution.recordingCompleted) recordingsCompleted++;
-        if (resolution.recordingRejected) recordingsRejected++;
         contents.add(
           _StaticTileContent.resolved(
             coordinate: coordinate,
@@ -60,15 +50,7 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
         );
       }
     }
-    return _StaticTileFrame(
-      contents: contents,
-      cacheHitCount: cacheHitCount,
-      cacheMissCount: cacheMissCount,
-      cacheBypassCount: cacheBypassCount,
-      recordingsStarted: recordingsStarted,
-      recordingsCompleted: recordingsCompleted,
-      recordingsRejected: recordingsRejected,
-    );
+    return _StaticTileFrame(contents: contents);
   }
 
   /// Creates the shared normal-paint and prefetch recorder for this painter.
@@ -100,17 +82,17 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
     required List<StitchCell> cells,
   }) {
     ui.Picture? fillPicture;
-    var fillMetrics = const _LayerBatchMetrics();
+    var hasFills = false;
     if (settings.showCellColor) {
       final recorder = ui.PictureRecorder();
       final recordingCanvas = Canvas(recorder);
-      fillMetrics = _paintCellFillsForCells(
+      hasFills = _paintCellFillsForCells(
         recordingCanvas,
         cells,
         (cell) => _tileLocalCellRect(cell, coordinate, recordedCellSize),
       );
       final recordedPicture = recorder.endRecording();
-      if (fillMetrics.primitiveCount == 0) {
+      if (!hasFills) {
         recordedPicture.dispose();
       } else {
         fillPicture = recordedPicture;
@@ -143,9 +125,6 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
     return PatternTilePictures(
       fillPicture: fillPicture,
       glyphPicture: glyphPicture,
-      cellFillCount: fillMetrics.primitiveCount,
-      cellFillSourceDrawCalls: fillMetrics.drawCallCount,
-      glyphCount: glyphCount,
       estimatedByteSize: estimatedByteSize,
     );
   }
@@ -187,15 +166,7 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
 /// Static tile content resolved for one painter invocation.
 class _StaticTileFrame {
   /// Creates a frame from cached, ephemeral, or direct tile content.
-  const _StaticTileFrame({
-    this.contents = const <_StaticTileContent>[],
-    this.cacheHitCount = 0,
-    this.cacheMissCount = 0,
-    this.cacheBypassCount = 0,
-    this.recordingsStarted = 0,
-    this.recordingsCompleted = 0,
-    this.recordingsRejected = 0,
-  });
+  const _StaticTileFrame({this.contents = const <_StaticTileContent>[]});
 
   /// Visible tile content retained for the duration of this paint frame.
   final List<_StaticTileContent> contents;
@@ -204,73 +175,15 @@ class _StaticTileFrame {
   Iterable<PatternTileCoordinate> get coordinates =>
       contents.map((content) => content.coordinate);
 
-  /// Number of visible tiles replayed from retained cache entries.
-  final int cacheHitCount;
-
-  /// Number of visible tiles that required direct or newly recorded content.
-  final int cacheMissCount;
-
-  /// Number of visible tiles intentionally painted directly during zoom.
-  final int cacheBypassCount;
-
-  /// Number of static-tile recordings started during this frame.
-  final int recordingsStarted;
-
-  /// Number of recordings that reached a completed display list this frame.
-  final int recordingsCompleted;
-
-  /// Number of recordings rejected by the cache during this frame.
-  final int recordingsRejected;
-
-  /// Counts direct fill primitives submitted for the supplied [painter].
-  int directCellFillCountFor(ViewportPatternPainter painter) {
-    if (!painter.settings.showCellColor ||
-        painter.renderLod == RenderLod.overview) {
-      return 0;
-    }
-    return contents.fold(
-      0,
-      (count, content) => count + (content.cells?.length ?? 0),
-    );
-  }
-
-  /// Counts direct glyph primitives submitted for the supplied [painter].
-  int directGlyphPaintCountFor(ViewportPatternPainter painter) {
-    if (!painter.settings.showSymbols ||
-        painter.renderLod != RenderLod.detail) {
-      return 0;
-    }
-    return contents.fold(
-      0,
-      (count, content) => count + (content.cells?.length ?? 0),
-    );
-  }
-
-  /// Number of populated cells represented by this frame's visible tiles.
-  int get visibleCellCount => contents.fold(
-    0,
-    (count, content) =>
-        count +
-        (content.pictures == null
-            ? content.cells?.length ?? 0
-            : math.max(
-                content.pictures!.cellFillCount,
-                content.pictures!.glyphCount,
-              )),
-  );
-
   /// Paints cached or direct thread-color fills below dynamic overlays.
-  _LayerBatchMetrics paintFills(Canvas canvas, ViewportPatternPainter painter) {
+  void paintFills(Canvas canvas, ViewportPatternPainter painter) {
     if (!painter.settings.showCellColor ||
         painter.renderLod == RenderLod.overview) {
-      return const _LayerBatchMetrics();
+      return;
     }
-    var primitiveCount = 0;
-    var drawCallCount = 0;
     for (final content in contents) {
       final pictures = content.pictures;
       if (pictures != null) {
-        primitiveCount += pictures.cellFillCount;
         final picture = pictures.fillPicture;
         if (picture != null) {
           painter._drawTilePicture(
@@ -279,39 +192,26 @@ class _StaticTileFrame {
             content.coordinate,
             content.recordedCellSize,
           );
-          drawCallCount++;
         }
         continue;
       }
-      final metrics = painter._paintCellFillsForCells(
+      painter._paintCellFillsForCells(
         canvas,
         content.cells!,
         painter._cellRect,
       );
-      primitiveCount += metrics.primitiveCount;
-      drawCallCount += metrics.drawCallCount;
     }
-    return _LayerBatchMetrics(
-      primitiveCount: primitiveCount,
-      drawCallCount: drawCallCount,
-    );
   }
 
   /// Paints cached or direct glyphs above dynamic overlays.
-  _LayerBatchMetrics paintGlyphs(
-    Canvas canvas,
-    ViewportPatternPainter painter,
-  ) {
+  void paintGlyphs(Canvas canvas, ViewportPatternPainter painter) {
     if (!painter.settings.showSymbols ||
         painter.renderLod != RenderLod.detail) {
-      return const _LayerBatchMetrics();
+      return;
     }
-    var primitiveCount = 0;
-    var drawCallCount = 0;
     for (final content in contents) {
       final pictures = content.pictures;
       if (pictures != null) {
-        primitiveCount += pictures.glyphCount;
         final picture = pictures.glyphPicture;
         if (picture != null) {
           painter._drawTilePicture(
@@ -320,23 +220,16 @@ class _StaticTileFrame {
             content.coordinate,
             content.recordedCellSize,
           );
-          drawCallCount++;
         }
         continue;
       }
-      final glyphCount = painter._paintGlyphsForCells(
+      painter._paintGlyphsForCells(
         canvas,
         content.cells!,
         painter._cellRect,
         painter.camera.cellSize,
       );
-      primitiveCount += glyphCount;
-      drawCallCount += glyphCount;
     }
-    return _LayerBatchMetrics(
-      primitiveCount: primitiveCount,
-      drawCallCount: drawCallCount,
-    );
   }
 
   /// Releases frame leases and ephemeral pictures after both layers paint.

@@ -137,11 +137,11 @@ void main() {
     expect(fixture.grid.tileSummaryQueryCount, 2);
   });
 
-  test('batches dense overview density and accent layers', () {
+  test('paints dense overview density and accent layers', () {
     final document = LargeSamplePatternFixture.create();
     final glyphLayoutCache = PatternGlyphLayoutCache();
     addTearDown(glyphLayoutCache.dispose);
-    PatternRenderBatchMetrics? metrics;
+
     final painter = ViewportPatternPainter(
       document: document,
       camera: const PatternCamera(cellSize: 0.5, origin: Offset.zero),
@@ -173,7 +173,6 @@ void main() {
       pendingOverviewCoordinates: <int, Set<PatternTileCoordinate>>{
         32: <PatternTileCoordinate>{const PatternTileCoordinate(0, 0)},
       },
-      onBatchMetrics: (value) => metrics = value,
     );
     final recorder = PictureRecorder();
 
@@ -192,14 +191,13 @@ void main() {
         )
         .length;
     expect(summaryCount, greaterThan(10));
-    expect(metrics?.drawCallCount, lessThan(summaryCount));
   });
 
-  test('batches cell fills by color and grid rules by class', () {
+  test('paints cell fills and grid rules', () {
     final fixture = _createCountingDocument();
     final glyphLayoutCache = PatternGlyphLayoutCache();
     addTearDown(glyphLayoutCache.dispose);
-    PatternRenderBatchMetrics? metrics;
+
     final painter = ViewportPatternPainter(
       document: fixture.document,
       camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
@@ -220,7 +218,6 @@ void main() {
       symbolRenderCache: PatternSymbolRenderCache(fixture.document),
       renderLod: RenderLod.grid,
       completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-      onBatchMetrics: (value) => metrics = value,
     );
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
@@ -228,31 +225,13 @@ void main() {
     painter.paint(canvas, const Size(400, 300));
     final picture = recorder.endRecording();
     picture.dispose();
-
-    expect(metrics?.cellFillCount, 3);
-    expect(metrics?.cellFillDrawCalls, 2);
-    expect(metrics?.directCellFillCount, 3);
-    expect(metrics?.gridRuleCount, 11);
-    expect(metrics?.gridDrawCalls, 2);
-    expect(metrics?.gridPathsRecorded, 2);
-    expect(metrics?.visibleCellCount, 3);
-    expect(metrics?.glyphCount, 0);
-    expect(metrics?.directGlyphPaintCount, 0);
-    expect(metrics?.tileRecordingsStarted, 0);
-    expect(metrics?.tileRecordingsCompleted, 0);
-    expect(metrics?.tileRecordingsRejected, 0);
-    expect(metrics?.prefetchRequests, 0);
-    expect(metrics?.dynamicOverlayCandidatesVisited, 0);
-    expect(metrics?.dynamicOverlayPrimitivesPainted, 0);
-    expect(metrics?.isInteractive, isFalse);
-    expect(metrics?.drawCallCount, greaterThanOrEqualTo(4));
   });
 
-  test('batches only completed coordinates in visible source tiles', () {
+  test('paints completed coordinates in visible source tiles', () {
     final fixture = _createCountingDocument();
     final glyphLayoutCache = PatternGlyphLayoutCache();
     addTearDown(glyphLayoutCache.dispose);
-    PatternRenderBatchMetrics? metrics;
+
     final painter = ViewportPatternPainter(
       document: fixture.document,
       camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
@@ -277,24 +256,20 @@ void main() {
       symbolRenderCache: PatternSymbolRenderCache(fixture.document),
       renderLod: RenderLod.detail,
       completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-      onBatchMetrics: (value) => metrics = value,
     );
     final recorder = PictureRecorder();
 
     painter.paint(Canvas(recorder), const Size(400, 300));
     recorder.endRecording().dispose();
-
-    expect(metrics?.dynamicOverlayCandidatesVisited, 2);
-    expect(metrics?.dynamicOverlayPrimitivesPainted, 1);
   });
 
   test(
-    'batches sparse selected and pending overlays after visibility filtering',
+    'paints sparse selected and pending overlays',
     () {
       final fixture = _createCountingDocument();
       final glyphLayoutCache = PatternGlyphLayoutCache();
       addTearDown(glyphLayoutCache.dispose);
-      PatternRenderBatchMetrics? metrics;
+
       final painter = ViewportPatternPainter(
         document: fixture.document,
         camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
@@ -326,26 +301,22 @@ void main() {
         symbolRenderCache: PatternSymbolRenderCache(fixture.document),
         renderLod: RenderLod.detail,
         completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-        onBatchMetrics: (value) => metrics = value,
       );
       final recorder = PictureRecorder();
 
       painter.paint(Canvas(recorder), const Size(400, 300));
       recorder.endRecording().dispose();
 
-      // Two selected cells and two valid pending cells share three submissions.
-      expect(metrics?.dynamicOverlayCandidatesVisited, 5);
-      expect(metrics?.dynamicOverlayPrimitivesPainted, 3);
     },
   );
 
   test(
-    'batches dense selected and pending overlays into three submissions',
+    'paints dense selected and pending overlays',
     () {
       final document = LargeSamplePatternFixture.create();
       final glyphLayoutCache = PatternGlyphLayoutCache();
       addTearDown(glyphLayoutCache.dispose);
-      PatternRenderBatchMetrics? metrics;
+
       final painter = ViewportPatternPainter(
         document: document,
         camera: const PatternCamera(cellSize: 1, origin: Offset.zero),
@@ -376,15 +347,11 @@ void main() {
         symbolRenderCache: PatternSymbolRenderCache(document),
         renderLod: RenderLod.detail,
         completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-        onBatchMetrics: (value) => metrics = value,
       );
       final recorder = PictureRecorder();
 
       painter.paint(Canvas(recorder), const Size(200, 100));
       recorder.endRecording().dispose();
-
-      expect(metrics?.dynamicOverlayCandidatesVisited, greaterThan(200));
-      expect(metrics?.dynamicOverlayPrimitivesPainted, 3);
     },
   );
 
@@ -394,7 +361,6 @@ void main() {
     final tilePictureCache = PatternTilePictureCache();
     addTearDown(glyphLayoutCache.dispose);
     addTearDown(tilePictureCache.dispose);
-    PatternRenderBatchMetrics? secondMetrics;
 
     _paintCachedFixture(
       fixture: fixture,
@@ -407,13 +373,10 @@ void main() {
       glyphLayoutCache: glyphLayoutCache,
       tilePictureCache: tilePictureCache,
       camera: const PatternCamera(cellSize: 8, origin: Offset(-4, -2)),
-      onBatchMetrics: (metrics) => secondMetrics = metrics,
     );
 
     expect(fixture.grid.queryCount, 1);
     expect(tilePictureCache.entryCount, 1);
-    expect(secondMetrics?.tilePictureHits, 1);
-    expect(secondMetrics?.tilePictureMisses, 0);
   });
 
   test('replays glyph pictures for direct detail tile misses', () {
@@ -424,7 +387,6 @@ void main() {
     addTearDown(glyphLayoutCache.dispose);
     addTearDown(glyphPictureCache.dispose);
     addTearDown(tilePictureCache.dispose);
-    PatternRenderBatchMetrics? secondMetrics;
 
     _paintCachedFixture(
       fixture: fixture,
@@ -434,7 +396,7 @@ void main() {
       camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
       renderLod: RenderLod.detail,
     );
-    final missesAfterFirstPaint = glyphPictureCache.missCount;
+
     _paintCachedFixture(
       fixture: fixture,
       glyphLayoutCache: glyphLayoutCache,
@@ -442,17 +404,9 @@ void main() {
       tilePictureCache: tilePictureCache,
       camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
       renderLod: RenderLod.detail,
-      onBatchMetrics: (value) => secondMetrics = value,
     );
 
     expect(glyphPictureCache.entryCount, greaterThan(0));
-    expect(missesAfterFirstPaint, greaterThan(0));
-    expect(glyphPictureCache.hitCount, greaterThan(0));
-    expect(
-      secondMetrics?.glyphPictureCacheEntries,
-      glyphPictureCache.entryCount,
-    );
-    expect(secondMetrics?.glyphPictureCacheHits, glyphPictureCache.hitCount);
   });
 
   test('records static tile glyphs by replaying cached glyph pictures', () {
@@ -475,7 +429,6 @@ void main() {
 
     expect(tilePictureCache.entryCount, 1);
     expect(glyphPictureCache.entryCount, greaterThan(0));
-    expect(glyphPictureCache.hitCount, greaterThan(0));
   });
 
   test(
@@ -487,7 +440,7 @@ void main() {
         maximumEstimatedBytes: 1,
       );
       final tilePictureCache = PatternTilePictureCache()..suspendWrites();
-      PatternRenderBatchMetrics? metrics;
+
       addTearDown(glyphLayoutCache.dispose);
       addTearDown(glyphPictureCache.dispose);
       addTearDown(tilePictureCache.dispose);
@@ -499,11 +452,9 @@ void main() {
         tilePictureCache: tilePictureCache,
         camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
         renderLod: RenderLod.detail,
-        onBatchMetrics: (value) => metrics = value,
       );
 
       expect(glyphPictureCache.entryCount, 0);
-      expect(metrics?.glyphCount, greaterThan(0));
     },
   );
 
@@ -523,7 +474,7 @@ void main() {
     addTearDown(tilePictureCache.dispose);
     addTearDown(tilePrefetchCoordinator.dispose);
     addTearDown(cameraController.dispose);
-    PatternRenderBatchMetrics? metrics;
+
     final painter = ViewportPatternPainter(
       document: document,
       camera: cameraController.camera,
@@ -552,23 +503,17 @@ void main() {
       maximumSynchronousTileRecordingsDuringPan: 1,
       renderLod: RenderLod.detail,
       completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-      onBatchMetrics: (value) => metrics = value,
     );
     final pictureRecorder = PictureRecorder();
 
     painter.paint(Canvas(pictureRecorder), const Size(700, 400));
     pictureRecorder.endRecording().dispose();
-
-    expect(metrics?.interactionState, PatternViewportInteractionState.panning);
-    expect(metrics?.tileRecordingsStarted, 1);
-    expect(metrics?.directCellFillCount, greaterThan(0));
     expect(tilePictureCache.entryCount, 1);
     expect(tilePrefetchCoordinator.queuedRequestCount, greaterThan(0));
     expect(callbacks, isNotEmpty);
 
     callbacks.removeAt(0)(Duration.zero);
 
-    expect(tilePrefetchCoordinator.prefetchedTileCount, 1);
     expect(tilePictureCache.entryCount, 2);
   });
 
@@ -661,8 +606,6 @@ void main() {
     final tilePictureCache = PatternTilePictureCache();
     addTearDown(glyphLayoutCache.dispose);
     addTearDown(tilePictureCache.dispose);
-    PatternRenderBatchMetrics? zoomMetrics;
-    PatternRenderBatchMetrics? settledMetrics;
 
     _paintCachedFixture(
       fixture: fixture,
@@ -679,14 +622,10 @@ void main() {
       glyphLayoutCache: glyphLayoutCache,
       tilePictureCache: tilePictureCache,
       camera: const PatternCamera(cellSize: 8, origin: Offset(-4, -2)),
-      onBatchMetrics: (metrics) => zoomMetrics = metrics,
     );
 
     expect(tilePictureCache.entryCount, 0);
     expect(fixture.grid.queryCount, 2);
-    expect(zoomMetrics?.tilePictureHits, 0);
-    expect(zoomMetrics?.tilePictureMisses, 0);
-    expect(zoomMetrics?.tilePictureBypasses, 1);
 
     tilePictureCache
       ..resumeWrites()
@@ -696,13 +635,9 @@ void main() {
       glyphLayoutCache: glyphLayoutCache,
       tilePictureCache: tilePictureCache,
       camera: const PatternCamera(cellSize: 8, origin: Offset(-4, -2)),
-      onBatchMetrics: (metrics) => settledMetrics = metrics,
     );
 
     expect(fixture.grid.queryCount, 3);
-    expect(settledMetrics?.tilePictureHits, 0);
-    expect(settledMetrics?.tilePictureMisses, 1);
-    expect(settledMetrics?.tilePictureBypasses, 0);
     expect(tilePictureCache.entryCount, 1);
   });
 
@@ -718,7 +653,7 @@ void main() {
       final tilePictureCache = PatternTilePictureCache();
       addTearDown(glyphLayoutCache.dispose);
       addTearDown(tilePictureCache.dispose);
-      PatternRenderBatchMetrics? metrics;
+
       interaction.value(tilePictureCache);
 
       _paintCachedFixture(
@@ -728,11 +663,7 @@ void main() {
         camera: const PatternCamera(cellSize: 16, origin: Offset.zero),
         settings: const PatternRenderSettings(showCellColor: false),
         renderLod: RenderLod.detail,
-        onBatchMetrics: (value) => metrics = value,
       );
-
-      expect(metrics?.cellFillCount, 0);
-      expect(metrics?.cellFillDrawCalls, 0);
     });
   }
 
@@ -748,7 +679,7 @@ void main() {
       final tilePictureCache = PatternTilePictureCache();
       addTearDown(glyphLayoutCache.dispose);
       addTearDown(tilePictureCache.dispose);
-      PatternRenderBatchMetrics? metrics;
+
       interaction.value(tilePictureCache);
 
       _paintCachedFixture(
@@ -761,10 +692,7 @@ void main() {
           showSymbols: false,
         ),
         renderLod: RenderLod.detail,
-        onBatchMetrics: (value) => metrics = value,
       );
-
-      expect(metrics?.glyphCount, 0);
     });
   }
 
@@ -774,7 +702,6 @@ void main() {
     final tilePictureCache = PatternTilePictureCache();
     addTearDown(glyphLayoutCache.dispose);
     addTearDown(tilePictureCache.dispose);
-    PatternRenderBatchMetrics? completedMetrics;
 
     _paintCachedFixture(
       fixture: fixture,
@@ -788,13 +715,8 @@ void main() {
       tilePictureCache: tilePictureCache,
       camera: const PatternCamera(cellSize: 8, origin: Offset.zero),
       completedCells: <GridCoordinate>{const GridCoordinate(0, 0)},
-      onBatchMetrics: (metrics) => completedMetrics = metrics,
     );
-
-    expect(completedMetrics?.tilePictureHits, 1);
-    expect(completedMetrics?.tilePictureMisses, 0);
     expect(fixture.grid.queryCount, 1);
-    expect(completedMetrics?.drawCallCount, greaterThan(4));
   });
 }
 
@@ -810,7 +732,6 @@ void _paintCachedFixture({
   ),
   RenderLod renderLod = RenderLod.grid,
   Set<GridCoordinate> completedCells = const <GridCoordinate>{},
-  ValueChanged<PatternRenderBatchMetrics>? onBatchMetrics,
 }) {
   final painter = ViewportPatternPainter(
     document: fixture.document,
@@ -834,7 +755,6 @@ void _paintCachedFixture({
     tilePictureCache: tilePictureCache,
     renderLod: renderLod,
     completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-    onBatchMetrics: onBatchMetrics,
   );
   final recorder = PictureRecorder();
   painter.paint(Canvas(recorder), const Size(400, 300));

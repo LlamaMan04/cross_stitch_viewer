@@ -30,10 +30,9 @@ void main() {
 
     expect(cache.entryCount, 2);
     expect(cache.estimatedBytes, 200);
-    expect(cache.evictionCount, 1);
+
     expect(cache.acquire(secondKey), isNull);
-    expect(cache.hitCount, 1);
-    expect(cache.missCount, 1);
+
     cache.acquire(firstKey)!.release();
   });
 
@@ -49,7 +48,7 @@ void main() {
     cache.putAndAcquire(_key('B'), _picture(100))!.release();
 
     expect(cache.entryCount, 1);
-    expect(cache.evictionCount, 1);
+
     expect(() => firstPicture.picture.toImageSync(1, 1), returnsNormally);
     firstLease.release();
   });

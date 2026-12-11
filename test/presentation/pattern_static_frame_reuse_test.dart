@@ -140,7 +140,7 @@ void main() {
         camera: const PatternCamera(cellSize: 20, origin: Offset.zero),
       );
       final pictureRecorder = PictureRecorder();
-      final paintedCount = reuse.paintLayer(
+      reuse.paintLayer(
         canvas: Canvas(pictureRecorder),
         camera: const PatternCamera(cellSize: 20, origin: Offset(10, 0)),
         bounds: const GridBounds(
@@ -151,13 +151,11 @@ void main() {
         ),
         dimensions: const PatternDimensions(1, 1),
         pictureFor: (pictures) => pictures.fillPicture,
-        countFor: (pictures) => pictures.cellFillCount,
       );
       final picture = pictureRecorder.endRecording();
       final image = await picture.toImage(40, 20);
       final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
 
-      expect(paintedCount, 1);
       expect(_alphaAt(bytes!, x: 5, y: 10, width: 40), 0);
       expect(_alphaAt(bytes, x: 15, y: 10, width: 40), 255);
       expect(_alphaAt(bytes, x: 35, y: 10, width: 40), 0);
@@ -212,9 +210,7 @@ PatternTilePictures _pictures() {
   return PatternTilePictures(
     fillPicture: fillRecorder.endRecording(),
     glyphPicture: glyphRecorder.endRecording(),
-    cellFillCount: 1,
-    cellFillSourceDrawCalls: 1,
-    glyphCount: 1,
+
     estimatedByteSize: 100,
   );
 }
@@ -229,9 +225,7 @@ PatternTilePictures _oversizedFillPictures() {
   return PatternTilePictures(
     fillPicture: fillRecorder.endRecording(),
     glyphPicture: null,
-    cellFillCount: 1,
-    cellFillSourceDrawCalls: 1,
-    glyphCount: 0,
+
     estimatedByteSize: 100,
   );
 }

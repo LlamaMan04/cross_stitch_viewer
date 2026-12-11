@@ -168,29 +168,11 @@ class PatternGlyphPictureCache {
   /// Total estimated bytes retained by [_entries].
   int _estimatedBytes = 0;
 
-  /// Number of successful cache lookups.
-  int _hitCount = 0;
-
-  /// Number of unsuccessful cache lookups.
-  int _missCount = 0;
-
-  /// Number of least-recently-used entries evicted to satisfy a budget.
-  int _evictionCount = 0;
-
   /// Number of glyph pictures currently retained.
   int get entryCount => _entries.length;
 
   /// Estimated native display-list bytes retained by all entries.
   int get estimatedBytes => _estimatedBytes;
-
-  /// Total successful lookup count used by diagnostics and tests.
-  int get hitCount => _hitCount;
-
-  /// Total unsuccessful lookup count used by diagnostics and tests.
-  int get missCount => _missCount;
-
-  /// Total budget-driven eviction count used by diagnostics and tests.
-  int get evictionCount => _evictionCount;
 
   /// Converts a positive logical font size into a quarter-pixel cache bucket.
   static int quantizeFontSize(double fontSize) {
@@ -206,11 +188,10 @@ class PatternGlyphPictureCache {
   PatternGlyphPictureLease? acquire(PatternGlyphPictureKey key) {
     final glyphPicture = _entries.remove(key);
     if (glyphPicture == null) {
-      _missCount++;
       return null;
     }
     _entries[key] = glyphPicture;
-    _hitCount++;
+
     return PatternGlyphPictureLease._(glyphPicture);
   }
 
@@ -256,7 +237,7 @@ class PatternGlyphPictureCache {
       final oldestKey = _entries.keys.first;
       final oldestPicture = _entries.remove(oldestKey)!;
       _estimatedBytes -= oldestPicture.estimatedByteSize;
-      _evictionCount++;
+
       oldestPicture.dispose();
     }
   }

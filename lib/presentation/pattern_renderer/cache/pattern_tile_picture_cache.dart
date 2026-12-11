@@ -97,9 +97,7 @@ class PatternTilePictures {
   PatternTilePictures({
     required this.fillPicture,
     required this.glyphPicture,
-    required this.cellFillCount,
-    required this.cellFillSourceDrawCalls,
-    required this.glyphCount,
+
     required this.estimatedByteSize,
   }) : assert(estimatedByteSize > 0);
 
@@ -108,15 +106,6 @@ class PatternTilePictures {
 
   /// Optional glyph picture painted above dynamic overlays.
   final ui.Picture? glyphPicture;
-
-  /// Number of populated-cell fills represented by [fillPicture].
-  final int cellFillCount;
-
-  /// Number of color-grouped source paths recorded in [fillPicture].
-  final int cellFillSourceDrawCalls;
-
-  /// Number of glyphs represented by [glyphPicture].
-  final int glyphCount;
 
   /// Engine-reported approximate display-list bytes plus entry overhead.
   final int estimatedByteSize;
@@ -196,15 +185,6 @@ class PatternTilePictureCache {
   /// Total estimated display-list bytes retained by [_entries].
   int _estimatedBytes = 0;
 
-  /// Number of successful lookups observed over this cache's lifetime.
-  int _hitCount = 0;
-
-  /// Number of unsuccessful lookups observed over this cache's lifetime.
-  int _missCount = 0;
-
-  /// Number of least-recently-used entries removed to satisfy the budget.
-  int _evictionCount = 0;
-
   /// Whether settled paint frames may record and insert missing pictures.
   bool _writesEnabled = true;
 
@@ -216,15 +196,6 @@ class PatternTilePictureCache {
 
   /// Estimated native display-list bytes retained by all entries.
   int get estimatedBytes => _estimatedBytes;
-
-  /// Total successful lookup count used by diagnostics and tests.
-  int get hitCount => _hitCount;
-
-  /// Total unsuccessful lookup count used by diagnostics and tests.
-  int get missCount => _missCount;
-
-  /// Total budget-driven eviction count used by diagnostics and tests.
-  int get evictionCount => _evictionCount;
 
   /// Whether cache misses may be recorded during the current frame.
   bool get writesEnabled => _writesEnabled;
@@ -249,11 +220,10 @@ class PatternTilePictureCache {
   PatternTilePictureLease? acquire(PatternTilePictureKey key) {
     final pictures = _entries.remove(key);
     if (pictures == null) {
-      _missCount++;
       return null;
     }
     _entries[key] = pictures;
-    _hitCount++;
+
     return PatternTilePictureLease._(pictures);
   }
 
@@ -315,7 +285,7 @@ class PatternTilePictureCache {
       final oldestKey = _entries.keys.first;
       final oldestPictures = _entries.remove(oldestKey)!;
       _estimatedBytes -= oldestPictures.estimatedByteSize;
-      _evictionCount++;
+
       oldestPictures.dispose();
     }
   }

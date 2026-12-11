@@ -43,18 +43,6 @@ class PatternTilePrefetchCoordinator {
   /// Whether a post-frame drain was already scheduled.
   bool _drainScheduled = false;
 
-  /// Number of requests accepted over this coordinator's lifetime.
-  int requestCount = 0;
-
-  /// Number of tiles successfully made available over this lifetime.
-  int prefetchedTileCount = 0;
-
-  /// Number of requests removed when a newer revision superseded them.
-  int cancelledRequestCount = 0;
-
-  /// Number of requests observed stale when their drain began.
-  int staleRequestCount = 0;
-
   /// Number of requests waiting for a future post-frame recording slot.
   int get queuedRequestCount => _requests.length;
 
@@ -70,7 +58,6 @@ class PatternTilePrefetchCoordinator {
     if (!recorder.cache.writesEnabled || !recorder.cache.reuseEnabled) return;
     if (revision != _revision) {
       if (_requests.isNotEmpty) {
-        cancelledRequestCount += _requests.length;
         _requests.clear();
         _queuedKeys.clear();
       }
@@ -108,7 +95,7 @@ class PatternTilePrefetchCoordinator {
         ),
       );
     }
-    requestCount += candidates.length;
+
     _scheduleDrain();
   }
 
@@ -119,7 +106,6 @@ class PatternTilePrefetchCoordinator {
 
   /// Cancels queued work when its document or visual inputs become invalid.
   void invalidate() {
-    cancelledRequestCount += _requests.length;
     _requests.clear();
     _queuedKeys.clear();
     _revision++;
@@ -137,13 +123,12 @@ class PatternTilePrefetchCoordinator {
         final request = _requests.removeFirst();
         _queuedKeys.remove(request.key);
         if (request.revision != _revision) {
-          staleRequestCount++;
           continue;
         }
         if (request.recorder.cache.contains(request.key)) continue;
         if (request.recorder.warm(request.coordinate)) {
           recorded++;
-          prefetchedTileCount++;
+
           usefulWorkCompleted = true;
           _lastCompletedRepaint = request.requestRepaint;
         }
