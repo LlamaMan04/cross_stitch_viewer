@@ -93,7 +93,9 @@ class PatternSymbolRenderCache {
             thread: document.threadForBackstitch(definition)!,
           );
         }),
-      );
+      ) {
+    _buildBackstitchIndex();
+  }
 
   /// Immutable render metadata keyed by stable symbol ID.
   final Map<String, PatternSymbolRenderMetadata> _metadataById;
@@ -101,9 +103,55 @@ class PatternSymbolRenderCache {
   /// Compact immutable list used for visible backstitch queries.
   final List<BackstitchRenderMetadata> _backstitches;
 
+  /// Source tile buckets containing indices into the ordered metadata list.
+  final Map<PatternTileCoordinate, List<int>> _backstitchTiles = {};
+
+  /// Long segments kept separately to bound index construction and memory.
+  final List<int> _longBackstitches = [];
+
+  /// Populates coarse buckets once for the lifetime of this document cache.
+  void _buildBackstitchIndex() {
+    for (var index = 0; index < _backstitches.length; index++) {
+      final bounds = _backstitches[index].bounds;
+      final firstRow = (bounds.top / PatternGrid.tileSize).floor();
+      final lastRow = (bounds.bottom / PatternGrid.tileSize).floor();
+      final firstColumn = (bounds.left / PatternGrid.tileSize).floor();
+      final lastColumn = (bounds.right / PatternGrid.tileSize).floor();
+      if ((lastRow - firstRow + 1) * (lastColumn - firstColumn + 1) > 256) {
+        _longBackstitches.add(index);
+        continue;
+      }
+      for (var row = firstRow; row <= lastRow; row++) {
+        for (var column = firstColumn; column <= lastColumn; column++) {
+          _backstitchTiles
+              .putIfAbsent(PatternTileCoordinate(row, column), () => [])
+              .add(index);
+        }
+      }
+    }
+  }
+
   /// Returns immutable candidates, including lines crossing the visible range.
-  List<BackstitchRenderMetadata> backstitchesIntersecting(GridBounds bounds) =>
-      List.unmodifiable(_backstitches.where((line) => line.intersects(bounds)));
+  List<BackstitchRenderMetadata> backstitchesIntersecting(GridBounds bounds) {
+    if (bounds.isEmpty) return const [];
+    final candidates = <int>{..._longBackstitches};
+    final firstRow = (bounds.startRow / PatternGrid.tileSize).floor();
+    final lastRow = (bounds.endRow / PatternGrid.tileSize).floor();
+    final firstColumn = (bounds.startColumn / PatternGrid.tileSize).floor();
+    final lastColumn = (bounds.endColumn / PatternGrid.tileSize).floor();
+    for (var row = firstRow; row <= lastRow; row++) {
+      for (var column = firstColumn; column <= lastColumn; column++) {
+        final bucket = _backstitchTiles[PatternTileCoordinate(row, column)];
+        if (bucket != null) candidates.addAll(bucket);
+      }
+    }
+    final ordered = candidates.toList()..sort();
+    return List.unmodifiable(
+      ordered
+          .map((index) => _backstitches[index])
+          .where((line) => line.intersects(bounds)),
+    );
+  }
 
   /// Fill paints for the single opacity currently used by the viewport.
   final Map<String, Paint> _fillPaints = <String, Paint>{};

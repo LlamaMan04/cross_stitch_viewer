@@ -8,7 +8,7 @@ This is a static review of the renderer as currently implemented. It describes c
 - **Levels of detail:** `render_lod.dart` resolves overview, grid, and detail modes with hysteresis. Overview uses summarized tile data; grid mode omits glyphs; detail mode paints glyphs.
 - **Static content caching:** Tile pictures are keyed by rendering inputs and held in bounded caches. Glyph pictures have a separate bounded cache and direct text-painting fallback. Frame reuse retains static layers during panning, while synchronous tile recording during a pan is limited.
 - **Prefetch:** Nearby tiles are queued for post-frame recording with a per-frame work limit, duplicate suppression, stale-revision cancellation, and pan-direction prioritization. Candidate enumeration and sorting still cover the full prefetch range on each submission.
-- **Dynamic overlays:** Completed cells use a tile index; selected-symbol cells use a document-derived thread-and-tile index. Cell rectangles are batched into paths by paint state. Backstitch candidates are still found by scanning the complete backstitch list.
+- **Dynamic overlays:** Completed cells use a tile index; selected-symbol cells use a document-derived thread-and-tile index. Cell rectangles are batched into paths by paint state. Backstitch queries use a shared coarse spatial index.
 - **Grid:** `PatternGridGeometryCache` stores tile-aligned document-local paths by style, LOD, scale bucket, and document dimensions. It replays Dart path geometry; native-picture caching is not part of the implementation.
 - **Bounds and diagnostics:** `PatternViewportBounds` is an immutable snapshot type with paint and prefetch ranges. Instrumentation is available for renderer activity. The viewport, painter, and prefetch coordination still derive bounds in their respective contexts rather than sharing one frame-wide snapshot.
 
@@ -34,11 +34,11 @@ It builds symbol and backstitch metadata, answers backstitch visibility queries,
 
 ## Remaining optimization opportunities
 
-### Backstitch visibility queries are linear
+### Backstitch visibility queries
 
-`backstitchesIntersecting` filters the full immutable backstitch list and creates an unmodifiable result for each query. Both painting and viewport hit testing use this method.
+`backstitchesIntersecting` gathers candidates from source tiles, deduplicates and restores document order, then checks their bounds. Both painting and viewport hit testing use this method. Segments spanning more than 256 tiles are checked separately to bound index memory; each query still allocates an unmodifiable result.
 
-Potential follow-up: add a coarse spatial index and share it between rendering and hit testing. Measure first on patterns with many backstitches.
+Potential follow-up: profile query time and index memory on patterns with many backstitches, including long segments and wide viewports.
 
 ### Prefetch candidate selection sorts the whole candidate set
 
@@ -83,7 +83,7 @@ Recommended next steps:
 
 1. Profile representative large and sparse patterns on target devices before tuning cache budgets, tile sizes, scale buckets, or prefetch distance.
 2. Manually inspect native-picture scaling, text sharpness, document edges, empty cells, active gestures, and changes to style and font.
-3. Prioritize a shared backstitch spatial index only if realistic documents show this scan is costly.
+3. Profile the shared backstitch spatial index on realistic documents.
 4. Consider the recorder/bounds reuse and maintainability refactors above after measuring their complexity and benefit.
 
 ## Overall assessment
