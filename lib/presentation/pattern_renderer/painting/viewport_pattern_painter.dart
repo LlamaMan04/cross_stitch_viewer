@@ -339,14 +339,14 @@ class ViewportPatternPainter extends CustomPainter {
           ? _paintCellFills(canvas)
           : staticTileFrame.paintFills(canvas, this);
       drawCallCount += fillMetrics.drawCallCount;
-      final completedCount = settings.showCompletedCellOverlay
+      final completedMetrics = settings.showCompletedCellOverlay
           ? _paintCompletedCells(canvas)
-          : 0;
-      drawCallCount += completedCount;
-      final selectedCount = _paintSelectedSymbol(canvas);
-      drawCallCount += selectedCount * 2;
-      final completionSelectionCount = _paintCompletionSelection(canvas);
-      drawCallCount += completionSelectionCount;
+          : const _LayerBatchMetrics();
+      drawCallCount += completedMetrics.drawCallCount;
+      final selectedMetrics = _paintSelectedSymbol(canvas);
+      drawCallCount += selectedMetrics.drawCallCount;
+      final completionSelectionMetrics = _paintCompletionSelection(canvas);
+      drawCallCount += completionSelectionMetrics.drawCallCount;
       final glyphMetrics = staticTileFrame == null
           ? _LayerBatchMetrics(
               primitiveCount: _paintGlyphs(canvas),

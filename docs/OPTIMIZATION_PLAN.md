@@ -10,7 +10,7 @@ The primary suspected cause is synchronous work for newly exposed 16×16 tiles: 
 
 The renderer already has bounded tile-picture caching with document, style, LOD, and quantized-scale keys; leased native-picture disposal; sparse tile-backed grid queries; overview summaries; visible-cell memoization; fill/grid path batching; glyph layout caching; zoom-time tile-picture bypass; explicit interaction states; tile-aligned paint/prefetch bounds; shared tile recording; cooperative tile prefetching; and stale-request invalidation. Renderer instrumentation, unit/widget tests, and representative large-pattern fixtures also exist.
 
-The remaining work below is grid-geometry caching, batching selected and pending-completion overlays, parameter tuning, and end-to-end performance validation. Glyph-picture caching and tile indexes for completed and selected-symbol overlays are implemented. The status labels below describe the repository as it exists today.
+The remaining work below is grid-geometry caching, parameter tuning, and end-to-end performance validation. Glyph-picture caching, tile indexes, and dynamic-overlay batching are implemented. The status labels below describe the repository as it exists today.
 
 **Status legend:** **Complete** means implemented and covered by focused tests where applicable; **Partial** means the supporting mechanism exists but the planned behavior or diagnostics are incomplete; **Open** means the work has not been implemented.
 
@@ -151,13 +151,12 @@ edge throughout a scale bucket and verify the detail-to-grid LOD transition.
 Native-target readability validation remains part of Phase 6; the repository
 contains automated image-based coverage, not a recorded target-device result.
 
-### Phase 3 — Index and batch dynamic overlays — **Open**
+### Phase 3 — Index and batch dynamic overlays — **Complete**
 
 #### 3.1 Build completed-cell tile indexes — **Complete**
 
-Phase 3 is partially complete: completed-cell and selected-symbol tile indexes
-are implemented, and completed-cell rectangles are batched. Selected-symbol
-and pending-completion overlays still need batching.
+Phase 3 is complete: completed-cell and selected-symbol tile indexes avoid
+full visible-cell scans, and every dynamic rectangle overlay is path-batched.
 
 Create an immutable or incrementally maintained index from `PatternTileCoordinate` to completed coordinates. Rebuild it only when the completed-cell set changes.
 
@@ -189,15 +188,16 @@ it, and the completed-cell exclusion setting remains in the paint path. Focused
 tests cover visible matching cells, exact tile-edge filtering, and unknown
 thread identities.
 
-#### 3.3 Batch dynamic rectangles
+#### 3.3 Batch dynamic rectangles — **Complete**
 
 Replace one canvas call per completed or selected cell with one or a small number of paths per paint/style group. Keep selected fills and outlines separate because they use different paint state. Preserve draw order relative to static fills, glyphs, grid, regions, and backstitches.
 
-Completed-cell rectangles are already accumulated into one path and submitted
-with one draw call. Selected-symbol fill/outline rectangles and pending
-completion-selection rectangles are still submitted per cell.
+Completed-cell and pending-completion rectangles are each accumulated into one
+path. Selected-symbol fills and outlines are accumulated into separate paths to
+preserve their distinct paint state and draw order. Frame draw-call metrics now
+record the submitted paths rather than the source-cell count.
 
-#### 3.4 Add overlay tests
+#### 3.4 Add overlay tests — **Complete**
 
 Compare indexed rendering with the current cell-by-cell result for:
 
@@ -207,8 +207,9 @@ Compare indexed rendering with the current cell-by-cell result for:
 - Selection and completion changes without document changes.
 
 The tile indexes have focused boundary, mutation-isolation, visible-tile, and
-unknown-thread tests. Add pixel or recording assertions for selected-symbol and
-pending-completion batching when those paths are converted to batched draws.
+unknown-thread tests. Renderer recording metrics cover sparse and dense
+selected-symbol and pending-completion batches, including out-of-bounds
+filtering. Existing rendering tests retain the completed-cell exclusion rule.
 
 ### Phase 4 — Cache grid geometry — **Open**
 
@@ -290,10 +291,9 @@ Use golden or screenshot-based comparisons where practical, with targeted manual
 
 ## Recommended delivery order
 
-1. Batch selected-symbol and pending-completion overlays.
-2. Add grid geometry caching.
-3. Tune tile size, cache budgets, prefetch distance, and scale quantization.
-4. Run functional, performance, visual, and target-device validation.
+1. Add grid geometry caching.
+2. Tune tile size, cache budgets, prefetch distance, and scale quantization.
+3. Run functional, performance, visual, and target-device validation.
 
 ## Definition of done
 

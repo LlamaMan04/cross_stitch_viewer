@@ -58,27 +58,33 @@ extension _ViewportPatternPainterOverlays on ViewportPatternPainter {
   }
 
   /// Paints a high-contrast theme-color overlay on selected exact cells.
-  int _paintCompletionSelection(Canvas canvas) {
+  _LayerBatchMetrics _paintCompletionSelection(Canvas canvas) {
     if (completionSelection.isEmpty || renderLod == RenderLod.overview) {
-      return 0;
+      return const _LayerBatchMetrics();
     }
+    // One path keeps an additive completion drag from issuing one call per cell.
     final overlayPaint = Paint()..color = completionSelectionOverlayColor;
+    final selectionPath = Path();
     var count = 0;
     for (final coordinate in completionSelection) {
       _dynamicOverlayCandidatesVisited++;
       if (!visibleBounds.contains(coordinate)) continue;
       final cell = document.grid.cellAt(coordinate);
       if (cell == null) continue;
-      canvas.drawRect(_cellRect(cell), overlayPaint);
+      selectionPath.addRect(_cellRect(cell));
       count++;
     }
-    _dynamicOverlayPrimitivesPainted += count;
-    return count;
+    if (count == 0) return const _LayerBatchMetrics();
+    canvas.drawPath(selectionPath, overlayPaint);
+    _dynamicOverlayPrimitivesPainted++;
+    return _LayerBatchMetrics(primitiveCount: count, drawCallCount: 1);
   }
 
   /// Paints a translucent accent and outline across selected visible cells.
-  int _paintSelectedSymbol(Canvas canvas) {
-    if (!selection.hasSelection || renderLod == RenderLod.overview) return 0;
+  _LayerBatchMetrics _paintSelectedSymbol(Canvas canvas) {
+    if (!selection.hasSelection || renderLod == RenderLod.overview) {
+      return const _LayerBatchMetrics();
+    }
     final highlightColor = _parseColor(
       settings.selectionHighlightColor.colorHex,
     );
@@ -87,24 +93,27 @@ extension _ViewportPatternPainterOverlays on ViewportPatternPainter {
       ..color = highlightColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.min(2, camera.cellSize * 0.16);
+    // Fill and outline remain separate to preserve their distinct paint state.
+    final fillPath = Path();
+    final outlinePath = Path();
     var count = 0;
     for (final cell in selectedVisibleCells) {
       final cellRect = _cellRect(cell);
-      canvas.drawRect(cellRect, fillPaint);
-      canvas.drawRect(
-        cellRect.deflate(outlinePaint.strokeWidth / 2),
-        outlinePaint,
-      );
+      fillPath.addRect(cellRect);
+      outlinePath.addRect(cellRect.deflate(outlinePaint.strokeWidth / 2));
       count++;
     }
-    _dynamicOverlayPrimitivesPainted += count * 2;
-    return count;
+    if (count == 0) return const _LayerBatchMetrics();
+    canvas.drawPath(fillPath, fillPaint);
+    canvas.drawPath(outlinePath, outlinePaint);
+    _dynamicOverlayPrimitivesPainted += 2;
+    return _LayerBatchMetrics(primitiveCount: count, drawCallCount: 2);
   }
 
   /// Paints the configured neutral overlay on completed visible cells.
-  int _paintCompletedCells(Canvas canvas) {
+  _LayerBatchMetrics _paintCompletedCells(Canvas canvas) {
     if (completedCellTileIndex.isEmpty || renderLod == RenderLod.overview) {
-      return 0;
+      return const _LayerBatchMetrics();
     }
     final completedPath = Path();
     var count = 0;
@@ -116,7 +125,10 @@ extension _ViewportPatternPainterOverlays on ViewportPatternPainter {
       canvas.drawPath(completedPath, _completedOverlayPaint);
       _dynamicOverlayPrimitivesPainted++;
     }
-    return count;
+    return _LayerBatchMetrics(
+      primitiveCount: count,
+      drawCallCount: count == 0 ? 0 : 1,
+    );
   }
 
   /// Paints outlines for source regions intersecting the visible grid range.

@@ -288,6 +288,106 @@ void main() {
     expect(metrics?.dynamicOverlayPrimitivesPainted, 1);
   });
 
+  test(
+    'batches sparse selected and pending overlays after visibility filtering',
+    () {
+      final fixture = _createCountingDocument();
+      final glyphLayoutCache = PatternGlyphLayoutCache();
+      addTearDown(glyphLayoutCache.dispose);
+      PatternRenderBatchMetrics? metrics;
+      final painter = ViewportPatternPainter(
+        document: fixture.document,
+        camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
+        visibleBounds: const GridBounds(
+          startRow: 0,
+          endRow: 4,
+          startColumn: 0,
+          endColumn: 5,
+        ),
+        settings: const PatternRenderSettings(
+          showCellColor: false,
+          showGrid: false,
+          showSymbols: false,
+        ),
+        selection: const PatternRenderSelection(
+          threadId: 'dmc-321',
+          selectedSymbolId: 'flower',
+        ),
+        completedCells: const <GridCoordinate>{},
+        completionSelection: <GridCoordinate>{
+          const GridCoordinate(0, 0),
+          const GridCoordinate(3, 4),
+          const GridCoordinate(16, 16),
+        },
+        surfaceColor: Colors.white,
+        regionColor: Colors.blue,
+        completionSelectionColor: Colors.teal,
+        glyphLayoutCache: glyphLayoutCache,
+        symbolRenderCache: PatternSymbolRenderCache(fixture.document),
+        renderLod: RenderLod.detail,
+        completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
+        onBatchMetrics: (value) => metrics = value,
+      );
+      final recorder = PictureRecorder();
+
+      painter.paint(Canvas(recorder), const Size(400, 300));
+      recorder.endRecording().dispose();
+
+      // Two selected cells and two valid pending cells share three submissions.
+      expect(metrics?.dynamicOverlayCandidatesVisited, 5);
+      expect(metrics?.dynamicOverlayPrimitivesPainted, 3);
+    },
+  );
+
+  test(
+    'batches dense selected and pending overlays into three submissions',
+    () {
+      final document = LargeSamplePatternFixture.create();
+      final glyphLayoutCache = PatternGlyphLayoutCache();
+      addTearDown(glyphLayoutCache.dispose);
+      PatternRenderBatchMetrics? metrics;
+      final painter = ViewportPatternPainter(
+        document: document,
+        camera: const PatternCamera(cellSize: 1, origin: Offset.zero),
+        visibleBounds: const GridBounds(
+          startRow: 0,
+          endRow: LargeSamplePatternFixture.rows,
+          startColumn: 0,
+          endColumn: LargeSamplePatternFixture.columns,
+        ),
+        settings: const PatternRenderSettings(
+          showCellColor: false,
+          showGrid: false,
+          showSymbols: false,
+        ),
+        selection: const PatternRenderSelection(
+          threadId: 'dmc-321',
+          selectedSymbolId: 'large-red',
+        ),
+        completedCells: const <GridCoordinate>{},
+        completionSelection: document.grid.cells
+            .take(200)
+            .map((cell) => cell.coordinate)
+            .toSet(),
+        surfaceColor: Colors.white,
+        regionColor: Colors.blue,
+        completionSelectionColor: Colors.teal,
+        glyphLayoutCache: glyphLayoutCache,
+        symbolRenderCache: PatternSymbolRenderCache(document),
+        renderLod: RenderLod.detail,
+        completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
+        onBatchMetrics: (value) => metrics = value,
+      );
+      final recorder = PictureRecorder();
+
+      painter.paint(Canvas(recorder), const Size(200, 100));
+      recorder.endRecording().dispose();
+
+      expect(metrics?.dynamicOverlayCandidatesVisited, greaterThan(200));
+      expect(metrics?.dynamicOverlayPrimitivesPainted, 3);
+    },
+  );
+
   test('reuses static tile pictures while the camera origin changes', () {
     final fixture = _createCountingDocument();
     final glyphLayoutCache = PatternGlyphLayoutCache();
