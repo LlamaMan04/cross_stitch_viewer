@@ -1,91 +1,75 @@
-# Pattern Renderer Analysis
+# Pattern renderer analysis
 
-This is a static review of the renderer as currently implemented. It describes code paths and repository tests; it does not claim device-level performance results. The renderer now includes the main mechanisms from the optimization work: sparse tile queries, multiple levels of detail, bounded picture and glyph caches, retained-frame reuse, cooperative prefetch, indexed and batched cell overlays, cached grid paths, overview summaries, and diagnostics.
+Static review of the renderer and its domain queries, interaction paths, caches, and relevant tests. Paths and line numbers below refer to the implementation reviewed. No application code was changed, and no tests, device profiling, or visual checks were run for this review. Performance concerns describe possible costs, not measured bottlenecks.
 
-## Current status
+## Architecture and assessment
 
-- **Sparse content queries:** `PatternGrid` supports tile-backed visible-cell and overview-summary queries. The painter limits normal cell work to the visible bounds.
-- **Levels of detail:** `render_lod.dart` resolves overview, grid, and detail modes with hysteresis. Overview uses summarized tile data; grid mode omits glyphs; detail mode paints glyphs.
-- **Static content caching:** Tile pictures are keyed by rendering inputs and held in bounded caches. Glyph atlases batch rasterized symbols, with cached text layouts for atlas construction and direct painting when an atlas entry is unavailable. Frame reuse retains static layers during panning, while synchronous tile recording during a pan is limited.
-- **Prefetch:** Nearby tiles are queued for post-frame recording with a per-frame work limit, duplicate suppression, stale-revision cancellation, and pan-direction prioritization. Candidate enumeration and sorting still cover the full prefetch range on each submission.
-- **Dynamic overlays:** Completed cells use a tile index; selected-symbol cells use a document-derived thread-and-tile index. Cell rectangles are batched into paths by paint state. Backstitch queries use a shared coarse spatial index.
-- **Grid:** `PatternGridGeometryCache` stores tile-aligned document-local paths by style, LOD, scale bucket, and document dimensions. It replays Dart path geometry; native-picture caching is not part of the implementation.
-- **Bounds and diagnostics:** `PatternViewportBounds` is an immutable snapshot type with paint and prefetch ranges. Instrumentation is available for renderer activity. The viewport, painter, and prefetch coordination still derive bounds in their respective contexts rather than sharing one frame-wide snapshot.
+`PatternRenderView` embeds `PatternViewport`; the viewport owns a camera controller, interaction handling, and renderer resources. `ViewportPatternPainter` draws the background, overview or static cell layers, progress and selection overlays, glyphs, grid, regions, and backstitches. Source-grid queries, picture tiles, glyph atlases and layouts, grid paths, retained pictures, and post-frame prefetch support this pipeline. User progress remains separate from the source document.
 
-These are implementation observations, not benchmark conclusions. Cache sizes, tile sizes, scale quantization, and prefetch settings need profiling on representative target devices before they can be called optimal.
+The renderer has meaningful safeguards: visible-range queries, overview and detail levels with hysteresis, bounded caches, picture leases, explicit resource disposal, indexed overlays and backstitches, and targeted tests. The previous report's description of a roughly 900-line viewport and a full-list backstitch filter is out of date. The viewport is now divided into a widget and two `part` files, and backstitches have a coarse index. However, splitting files with `part` does not create independent library boundaries; the viewport library is about 1,000 physical lines and the painter library about 1,400, with substantial shared private state. Neither individual file exceeds the repository's approximately 800-line guideline, but the painter is still a god-object candidate by responsibility and coupling.
 
-## Maintainability findings
+## Findings, in priority order
 
-### `pattern_viewport.dart` remains a large stateful coordinator
+### 1. In-place completion updates can leave the display stale
 
-At review time this file is about 900 lines. It owns widget construction and layout, camera lifecycle, gesture handling, hit testing, completion-selection drag behavior, cache invalidation, overview completion indexing, instrumentation setup, and painter construction. A `PatternViewportController` already owns camera notifications and LOD state, but the widget state still coordinates many other lifecycles.
+**Correctness; conditional on a mutable input set.** `pattern_viewport_render_state.dart:112-135` deliberately keeps a defensive snapshot and rebuilds completion indexes when the contents change. However, `viewport_pattern_painter.dart:412-425` compares the old and new `completedCells` using `setEquals`. When a caller mutates the same set and rebuilds, both delegates refer to that same already-mutated object; the comparison cannot observe the previous contents. The replacement indexes and overview summaries are not themselves compared, so Flutter can skip the repaint until some unrelated repaint occurs. The selected-symbol exclusion also reads that mutable set.
 
-Potential follow-up: extract interaction/selection handling and cache coordination behind focused collaborators, keeping widget layout and lifecycle in the widget.
+Require immutable replacement sets as an explicit API contract, or pass an immutable snapshot/revision to the painter and compare it (including the index generation). Add a widget regression that mutates the same set, rebuilds without changing other inputs, and verifies both detail and overview pixels update. The index's defensive-copy unit test alone does not exercise painter invalidation.
 
-### The painter is split into parts but remains centrally coupled
+### 2. Prefetch can thrash when the working set exceeds the cache
 
-`viewport_pattern_painter.dart` uses Dart `part` files for cells, grid, overlays, overview, and tiles. This keeps individual source files smaller, but those extensions still share private painter state and the main `paint` method coordinates tile replay, direct drawing, overlays, grid, backstitches, prefetch, and frame capture.
+**Performance risk; depends on tile sizes, viewport and cache budget.** `pattern_tile_prefetch_coordinator.dart:58-99,118-138` submits every missing tile in the prefetch range, records up to two successful tiles per callback, and requests a repaint after useful work. Each repaint submits missing tiles again. `pattern_tile_picture_cache.dart:230-245,282-290` evicts the least recently used entries when the 24 MiB estimated budget is exceeded. If the requested range cannot fit, warming can evict tiles that the next paint or prefetch needs, leading to repeated recording and repaints even with a stationary camera. Oversized rejected tiles can also be reconsidered on later submissions. The count limit does not bound the duration of one expensive tile recording.
 
-Potential follow-up: consider separating coordination from rendering strategies if the painter continues to grow. The `part` split is a file organization choice, not independent module boundaries.
+Test with a deliberately small budget, a working set larger than that budget, and a controlled scheduler; assert the queue and repaint count eventually settle. Consider a bounded, budget-aware prefetch window, remembering rejected or attempted keys for a revision, and avoiding re-enqueue of evicted offscreen tiles until the camera or relevant inputs change. Measure before selecting a time or memory budget.
 
-### `PatternSymbolRenderCache` has several responsibilities
+### 3. Selection drag detection treats every release as a tap
 
-It builds symbol and backstitch metadata, answers backstitch visibility queries, caches fill paints, parses colors, and calculates weighted average colors for overview rendering. These concerns could be separated if they become difficult to maintain, but that would be a structural cleanup rather than an identified correctness issue.
+**Interaction risk.** In `pattern_viewport_interaction.dart:169-193,235-243`, an unmodified pointer release in completion mode stores a purported last tap even after a pan, and a subsequent nearby pointer down within 300 ms starts additive selection. This raw-pointer heuristic does not verify that the first gesture was a tap or distinguish pointer identities and devices. A quick second pan can therefore begin selecting cells instead. `_suppressNextTap` is also set on modifier down and is normally cleared only by tap handling or scale start, so cancelled gestures deserve explicit coverage.
 
-## Remaining optimization opportunities
+Track a recognized tap and its pointer/gesture lifecycle, or use gesture recognizers with explicit arbitration. Test a pan followed immediately by another nearby pan, cancelled modifier gestures, rapid clicks, and touch multi-pointer interactions. The existing viewport tests cover navigation and additive dragging but do not establish these cases.
 
-### Backstitch visibility queries
+### 4. Atlas cache identity depends on an external invalidation contract
 
-`backstitchesIntersecting` gathers candidates from source tiles, deduplicates and restores document order, then checks their bounds. Both painting and viewport hit testing use this method. Segments spanning more than 256 tiles are checked separately to bound index memory; each query still allocates an unmodifiable result.
+**Correctness and API robustness risk.** `pattern_glyph_atlas_cache.dart:64-77` keys atlases only by font bucket and pixel ratio, although `appearances` determines their contents. The normal viewport clears the atlas for document, relevant style, and dependency changes (`pattern_viewport_render_state.dart:78-107`), which mitigates this for its current use. A different caller, or a future missed invalidation, can request different appearances with the same key and receive an old atlas; missing entries fall back to text, while changed appearances may remain absent from the atlas. Make the cache explicitly document-scoped and enforce its invalidation contract, or include an appearance generation/signature in the key. Add a same-size, changed-appearance test.
 
-Potential follow-up: profile query time and index memory on patterns with many backstitches, including long segments and wide viewports.
+Atlas construction synchronously lays out all distinct document appearances and calls `toImageSync` (`pattern_glyph_atlas_cache.dart:87-150`); failed builds are not negatively cached, so repeated requests may repeat expensive work. The cache is capped by four images, not bytes: individual textures can approach 2048 by 2048 pixels, and picture display-list estimates do not represent all referenced image/GPU memory. Profile first-use latency and real memory on target devices, especially with large symbol sets and high pixel ratios.
 
-### Prefetch candidate selection sorts the whole candidate set
+### 5. Completion changes and rebuilds scale with the full progress set
 
-`PatternTilePrefetchCoordinator.submit` enumerates candidates in the prefetch bounds, filters cached and queued keys, then sorts the remaining list. Recording is bounded per frame, but candidate generation and sorting are proportional to the full prefetch range. `renderLod` is accepted but not used in the coordinator; the recorder's cache key and rendering behavior already encode LOD.
+`pattern_viewport_render_state.dart:112-149` checks the complete set on widget updates, copies it, creates the tile index, and constructs overview sets for all five block sizes whenever completion changes. `viewport_pattern_painter.dart:419-420` also compares sets when delegates change. This is safe for detecting in-place input changes at the index level, but can make individual edits and unrelated rebuilds expensive for large progress sets. Prefer an immutable progress snapshot with a revision and incremental index updates if profiling warrants it; preserve correct repaint invalidation when doing so.
 
-Potential follow-up: use a bounded selection strategy or preserve ordering across nearby camera revisions if profiling identifies candidate preparation as material. Remove the unused parameter or use it to make the coordinator's contract explicit.
+### 6. Several paint and prefetch costs repeat on camera updates
 
-### Recorder and bounds work is repeated across a paint pass
+- `viewport_pattern_painter.dart:111-123,297-319,381-405` recalculates bounds via getters and creates separate static tile recorders for replay, frame preparation, and prefetch. `pattern_viewport.dart:193-202` computes another snapshot for construction. Consider one frame-local snapshot and recorder, while retaining live camera values for notifier-driven paints.
+- `pattern_tile_prefetch_coordinator.dart:67-97` enumerates and sorts the entire prefetch range on submission and creates keys twice. `renderLod` is accepted but unused in `submit`; the recorder already carries the effective LOD. Use a bounded candidate strategy only if measurements justify it, and remove or explain the redundant parameter.
+- On settled cache misses, `viewport_pattern_painter_tiles.dart:18-43` imposes no synchronous recording limit. During zoom, cache reuse and writes are suspended and visible cells are drawn directly (`pattern_viewport_interaction.dart:345-382`). Both are reasonable tradeoffs but can produce expensive frames; benchmark cold open, settled zoom, and continuous zoom separately.
+- Overview painting allocates summary lists, vertices and paths, and recalculates weighted colors on each paint (`viewport_pattern_painter_overview.dart:6-78,105-152`). Backstitch queries gather and sort candidate indexes, and always examine separately stored long segments (`pattern_symbol_render_cache.dart:112-153`). Region queries scan regions (`pattern_document.dart:157`). These are workload-dependent opportunities, not evidence that any one is the dominant cost.
 
-The painter creates a static tile recorder for frame-reuse checks, creates another while preparing visible static tiles, and creates another when submitting prefetch. Each is short-lived configuration around shared document/cache inputs. Viewport bounds are similarly derived by widget, painter, and prefetch code paths.
+### 7. Native resource accounting and ownership deserve stress coverage
 
-Potential follow-up: pass one recorder and one immutable bounds snapshot through the paint and prefetch flow, provided lifecycle and camera-revision semantics remain clear.
+`PatternTilePictureCache` correctly defers disposal of evicted pictures while leases are active, and `PatternStaticFrameReuse` retains leases for settled frames. Consequently, the cache's `estimatedBytes` is a limit on entries currently in the LRU, not a strict ceiling on all live native memory: evicted but leased pictures remain alive until release, and atlas images are separately managed. `PatternStaticTileResolution.release` disposes temporary pictures and relies on picture disposal being idempotent; its comment promises exactly-once release, but the resolution itself does not track release state (`pattern_static_tile_recorder.dart:63-67`). Add stress tests around eviction while retained, repeated release, invalidation/disposal with queued prefetch, and many scale/style changes; distinguish estimated display-list bytes from actual process and GPU memory in diagnostics.
 
-### Glyph lookup remains per cell
+### 8. Painter and viewport library boundaries remain highly coupled
 
-Direct detail painting and static tile recording batch available glyphs through a raster atlas. Missing atlas entries use cached text layouts for direct painting. Each cell still resolves its appearance and checks for an atlas entry.
+`ViewportPatternPainter` has a broad constructor and coordinates five private extensions, rendering, caches, prefetch and retained-frame lifetimes (`viewport_pattern_painter.dart:28-82,297-368`). The `part` files can access all library-private members and cannot be understood or tested as independent modules. The viewport similarly exposes widget, gesture and cache state across its parts (`pattern_viewport.dart:30-31`). The split improved file size but did not fully isolate responsibilities.
 
-Potential follow-up: reduce per-cell atlas lookup work if profiling shows it is significant.
+Consider an immutable paint context and focused collaborators for static content, dynamic overlays, and scheduling; keep orchestration and ownership explicit. Extract only where it reduces dependencies, and preserve layer order and resource lifetimes. `PatternSymbolRenderCache` also combines symbol metadata, paints, overview colors, and backstitch indexing; separating those concerns would make invalidation easier to reason about.
 
-### Overview completion indexing revisits all completed coordinates
+### 9. Smaller maintainability and lifecycle observations
 
-When completion data changes, the viewport rebuilds completion summaries across five overview block sizes. This is a full pass over the completion set, not an incremental update.
+- `pattern_viewport.dart:172-193,303-338` mutates camera/layout state inside `LayoutBuilder`. `replaceCameraForLayout` intentionally avoids notifications, but this makes layout and controller lifecycle interdependent; test document replacement, resize and ruler changes while gestures or prefetch are active.
+- `pattern_static_frame_reuse.dart:94-96` computes `retainedCamera.origin + (camera.origin - retainedCamera.origin)`, algebraically the current origin. Simplify it to clarify the transform.
+- Canonical color parsing occurs in several renderer locations and workspace palette code. A shared presentation helper would reduce duplication, provided domain validation remains at the boundary.
+- Several comments restate identifiers or lifecycle names instead of documenting invariants. The repository requires comments, but focus them on ownership, invalidation and non-obvious logic; keep the requirement while improving their usefulness.
+- The canvas has gesture handling but no renderer-specific semantics or keyboard navigation in the reviewed viewport. If accessible exploration/editing is a product requirement, define a scalable semantic model for visible cells and actions; exposing every cell of a huge pattern at once would be impractical.
 
-Potential follow-up: incremental updates may help if completion changes are frequent and the completion set is large.
+## Validation gaps and recommended sequence
 
-## Duplication and correctness risks to keep in view
+The repository includes tests for camera behavior, viewport gestures, LOD, bounds, picture and glyph caches, prefetch, frame reuse, overlays, scale-bucket visuals and backstitches. These are useful focused checks; their existence does not prove the conditional failures above or establish end-to-end device performance. This review did not run `flutter test` or `flutter analyze`; repository instructions require elevated permissions for all Flutter and Dart commands.
 
-- `_indexCompletedOverviewCoordinates` and `_indexOverviewCoordinates` in `pattern_viewport.dart` contain effectively duplicated coordinate-to-tile indexing logic.
-- Color parsing from canonical `#RRGGBB` values appears in multiple renderer locations and workspace palette code.
-- Viewport and painter code each perform screen/grid coordinate conversions; a shared geometry helper could reduce boundary drift.
-- `PatternViewport.build` invokes `_updateCameraForLayout` from the layout builder path. This couples layout evaluation to camera mutation and merits careful lifecycle review.
-- The viewport accepts mutable completion sets. Some update decisions use identity, so in-place mutation can bypass change detection; callers should currently provide replacement sets when contents change.
-- Frame-reuse transform code contains the expression `retainedCamera.origin + (camera.origin - retainedCamera.origin)`, which simplifies to `camera.origin` and can be written directly for clarity.
-
-These points are cleanup or robustness risks found by static inspection; this document does not establish that they currently produce visible defects.
-
-## Validation status and next steps
-
-Repository tests cover focused renderer behavior such as backstitch rendering, completed-cell tile indexing, grid geometry caching, tile caching and reuse, glyph caching, viewport bounds, and LOD selection. Passing those tests does not establish frame time, memory pressure, or visual quality on target hardware. No saved device benchmark results are referenced here.
-
-Recommended next steps:
-
-1. Profile representative large and sparse patterns on target devices before tuning cache budgets, tile sizes, scale buckets, or prefetch distance.
-2. Manually inspect native-picture scaling, text sharpness, document edges, empty cells, active gestures, and changes to style and font.
-3. Profile the shared backstitch spatial index on realistic documents.
-4. Consider the recorder/bounds reuse and maintainability refactors above after measuring their complexity and benefit.
-
-## Overall assessment
-
-The renderer has a substantially implemented optimization foundation and focused repository coverage. The strongest remaining known runtime cost is full-list backstitch filtering, followed by prefetch candidate generation/sorting and per-cell glyph lookup. The largest maintainability concern is the concentration of viewport lifecycle, interaction, indexing, and cache coordination in `pattern_viewport.dart`. Device performance and visual validation remain outstanding evidence, rather than conclusions this code review can supply.
+1. Reproduce and fix completion repaint invalidation, with same-set mutation tests at detail and overview levels.
+2. Exercise prefetch under cache pressure and add a termination/churn regression before choosing a policy.
+3. Add interaction regressions for rapid consecutive gestures and cancellation, then adjust gesture arbitration as needed.
+4. Establish atlas invalidation and resource-lifetime tests, including appearance changes and failed builds.
+5. Profile representative dense, sparse, large, many-symbol, many-region and backstitch-heavy documents on target devices. Capture UI and raster frame times, cold and warm behavior, cache hit/eviction/rejection counts, queue depth, and native/GPU memory. Manually inspect zoom transitions, text sharpness, grid/document edges, progress and selection overlays, and accessibility.
+6. Use those results to prioritize incremental progress indexes, prefetch work, and structural refactoring; do not infer an optimization ranking from static inspection alone.
