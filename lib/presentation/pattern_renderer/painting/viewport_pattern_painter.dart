@@ -8,6 +8,7 @@ import '../../../domain/pattern_document.dart';
 import '../../../domain/pattern_grid.dart';
 import '../../../domain/progress_models.dart';
 import '../../../domain/value_objects.dart';
+import '../cache/pattern_glyph_atlas_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_glyph_picture_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
@@ -49,6 +50,8 @@ class ViewportPatternPainter extends CustomPainter {
     required this.completionSelectionColor,
     required this.glyphLayoutCache,
     this.glyphPictureCache,
+    this.glyphAtlasCache,
+    this.devicePixelRatio = 1,
     this.glyphRendererGeneration = 0,
     required this.symbolRenderCache,
     this.gridGeometryCache,
@@ -156,6 +159,12 @@ class ViewportPatternPainter extends CustomPainter {
 
   /// Shared cache that owns recorded glyph display lists for Phase 2 replay.
   final PatternGlyphPictureCache? glyphPictureCache;
+
+  /// Raster glyph atlases shared by this viewport.
+  final PatternGlyphAtlasCache? glyphAtlasCache;
+
+  /// Device pixels per logical pixel used to rasterize atlas images.
+  final double devicePixelRatio;
 
   /// Generation that distinguishes pictures recorded before a font change.
   final int glyphRendererGeneration;

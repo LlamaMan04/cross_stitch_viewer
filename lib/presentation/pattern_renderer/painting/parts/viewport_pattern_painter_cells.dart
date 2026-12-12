@@ -59,6 +59,23 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
         <({String glyph, Color foreground}), PatternGlyphPictureLease?>{};
     final fontSize = (cellSize * 0.58).clamp(12.0, 32.0);
     final bucket = PatternGlyphPictureCache.quantizeFontSize(fontSize);
+    // Build one image from the document appearances so tiles share a texture.
+    final atlas = glyphAtlasCache?.atlasFor(
+      fontBucket: bucket,
+      pixelRatio: devicePixelRatio,
+      appearances: document.symbols.map((symbol) {
+        final metadata = symbolRenderCache.metadataFor(symbol.id)!;
+        return (
+          glyph: symbol.displayGlyph,
+          foreground: _staticCellBackground(metadata).computeLuminance() > 0.45
+              ? Colors.black87
+              : Colors.white,
+        );
+      }),
+      layouts: glyphLayoutCache,
+    );
+    final transforms = <RSTransform>[];
+    final sources = <Rect>[];
     var count = 0;
     try {
       for (final cell in cells) {
@@ -74,6 +91,26 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
           );
         });
         if (appearance == null) continue;
+        final rect = rectForCell(cell);
+        final atlasGlyph = atlas?.glyphs[appearance];
+        if (atlas != null && atlasGlyph != null) {
+          final scale = 1 / atlas.pixelRatio;
+          transforms.add(
+            RSTransform.fromComponents(
+              rotation: 0,
+              scale: scale,
+              anchorX: 0,
+              anchorY: 0,
+              translateX:
+                  rect.center.dx - atlasGlyph.width / 2 - atlasGlyph.padding,
+              translateY:
+                  rect.center.dy - atlasGlyph.height / 2 - atlasGlyph.padding,
+            ),
+          );
+          sources.add(atlasGlyph.source);
+          count++;
+          continue;
+        }
         final cache = glyphPictureCache;
         final lease = cache == null
             ? null
@@ -96,7 +133,6 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
                       ),
                     );
               });
-        final rect = rectForCell(cell);
         if (lease == null) {
           _paintGlyphLayout(
             canvas,
@@ -116,6 +152,17 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
           canvas.restore();
         }
         count++;
+      }
+      if (atlas != null && sources.isNotEmpty) {
+        canvas.drawAtlas(
+          atlas.image,
+          transforms,
+          sources,
+          null,
+          null,
+          null,
+          Paint()..filterQuality = FilterQuality.low,
+        );
       }
       return count;
     } finally {

@@ -18,6 +18,9 @@ class _PatternViewportRenderState {
   final PatternGlyphPictureCache _glyphPictureCache =
       PatternGlyphPictureCache();
 
+  /// Rasterized glyph atlases shared by viewport painters.
+  final PatternGlyphAtlasCache _glyphAtlasCache = PatternGlyphAtlasCache();
+
   /// Grid paths shared across short-lived painters during same-scale panning.
   final PatternGridGeometryCache _gridGeometryCache =
       PatternGridGeometryCache();
@@ -73,6 +76,7 @@ class _PatternViewportRenderState {
     _tilePrefetchCoordinator.dispose();
     _glyphLayoutCache.dispose();
     _glyphPictureCache.dispose();
+    _glyphAtlasCache.dispose();
     _gridGeometryCache.dispose();
   }
 
@@ -83,6 +87,7 @@ class _PatternViewportRenderState {
       _staticFrameReuse.clear();
       _glyphLayoutCache.clear();
       _glyphPictureCache.clear();
+      _glyphAtlasCache.clear();
       _gridGeometryCache.clear();
       _glyphRendererGeneration++;
       _tilePrefetchCoordinator.invalidate();
@@ -98,6 +103,7 @@ class _PatternViewportRenderState {
       _staticFrameReuse.clear();
       _tilePictureCache.clear();
       _glyphPictureCache.clear();
+      _glyphAtlasCache.clear();
       _gridGeometryCache.clear();
       _tilePrefetchCoordinator.invalidate();
     } else if (_staticTilePictureSettingsChanged(oldWidget.settings)) {
@@ -105,6 +111,7 @@ class _PatternViewportRenderState {
       _staticFrameReuse.clear();
       _tilePictureCache.clear();
       _glyphPictureCache.clear();
+      _glyphAtlasCache.clear();
       _tilePrefetchCoordinator.invalidate();
     }
     if (_gridGeometrySettingsChanged(oldWidget.settings)) {
@@ -165,4 +172,3 @@ class _PatternViewportRenderState {
   Color _gridColor(String colorHex) =>
       Color(int.parse('FF${colorHex.substring(1)}', radix: 16));
 }
-

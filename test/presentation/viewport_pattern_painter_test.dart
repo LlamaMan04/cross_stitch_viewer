@@ -10,6 +10,7 @@ import 'package:stitch_scope/domain/pattern_grid.dart';
 import 'package:stitch_scope/domain/progress_models.dart';
 import 'package:stitch_scope/domain/value_objects.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_camera.dart';
+import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_atlas_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_layout_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_picture_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_render_selection.dart';
@@ -263,97 +264,90 @@ void main() {
     recorder.endRecording().dispose();
   });
 
-  test(
-    'paints sparse selected and pending overlays',
-    () {
-      final fixture = _createCountingDocument();
-      final glyphLayoutCache = PatternGlyphLayoutCache();
-      addTearDown(glyphLayoutCache.dispose);
+  test('paints sparse selected and pending overlays', () {
+    final fixture = _createCountingDocument();
+    final glyphLayoutCache = PatternGlyphLayoutCache();
+    addTearDown(glyphLayoutCache.dispose);
 
-      final painter = ViewportPatternPainter(
-        document: fixture.document,
-        camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
-        visibleBounds: const GridBounds(
-          startRow: 0,
-          endRow: 4,
-          startColumn: 0,
-          endColumn: 5,
-        ),
-        settings: const PatternRenderSettings(
-          showCellColor: false,
-          showGrid: false,
-          showSymbols: false,
-        ),
-        selection: const PatternRenderSelection(
-          threadId: 'dmc-321',
-          selectedSymbolId: 'flower',
-        ),
-        completedCells: const <GridCoordinate>{},
-        completionSelection: <GridCoordinate>{
-          const GridCoordinate(0, 0),
-          const GridCoordinate(3, 4),
-          const GridCoordinate(16, 16),
-        },
-        surfaceColor: Colors.white,
-        regionColor: Colors.blue,
-        completionSelectionColor: Colors.teal,
-        glyphLayoutCache: glyphLayoutCache,
-        symbolRenderCache: PatternSymbolRenderCache(fixture.document),
-        renderLod: RenderLod.detail,
-        completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-      );
-      final recorder = PictureRecorder();
+    final painter = ViewportPatternPainter(
+      document: fixture.document,
+      camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
+      visibleBounds: const GridBounds(
+        startRow: 0,
+        endRow: 4,
+        startColumn: 0,
+        endColumn: 5,
+      ),
+      settings: const PatternRenderSettings(
+        showCellColor: false,
+        showGrid: false,
+        showSymbols: false,
+      ),
+      selection: const PatternRenderSelection(
+        threadId: 'dmc-321',
+        selectedSymbolId: 'flower',
+      ),
+      completedCells: const <GridCoordinate>{},
+      completionSelection: <GridCoordinate>{
+        const GridCoordinate(0, 0),
+        const GridCoordinate(3, 4),
+        const GridCoordinate(16, 16),
+      },
+      surfaceColor: Colors.white,
+      regionColor: Colors.blue,
+      completionSelectionColor: Colors.teal,
+      glyphLayoutCache: glyphLayoutCache,
+      symbolRenderCache: PatternSymbolRenderCache(fixture.document),
+      renderLod: RenderLod.detail,
+      completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
+    );
+    final recorder = PictureRecorder();
 
-      painter.paint(Canvas(recorder), const Size(400, 300));
-      recorder.endRecording().dispose();
+    painter.paint(Canvas(recorder), const Size(400, 300));
+    recorder.endRecording().dispose();
+  });
 
-    },
-  );
+  test('paints dense selected and pending overlays', () {
+    final document = LargeSamplePatternFixture.create();
+    final glyphLayoutCache = PatternGlyphLayoutCache();
+    addTearDown(glyphLayoutCache.dispose);
 
-  test(
-    'paints dense selected and pending overlays',
-    () {
-      final document = LargeSamplePatternFixture.create();
-      final glyphLayoutCache = PatternGlyphLayoutCache();
-      addTearDown(glyphLayoutCache.dispose);
+    final painter = ViewportPatternPainter(
+      document: document,
+      camera: const PatternCamera(cellSize: 1, origin: Offset.zero),
+      visibleBounds: const GridBounds(
+        startRow: 0,
+        endRow: LargeSamplePatternFixture.rows,
+        startColumn: 0,
+        endColumn: LargeSamplePatternFixture.columns,
+      ),
+      settings: const PatternRenderSettings(
+        showCellColor: false,
+        showGrid: false,
+        showSymbols: false,
+      ),
+      selection: const PatternRenderSelection(
+        threadId: 'dmc-321',
+        selectedSymbolId: 'large-red',
+      ),
+      completedCells: const <GridCoordinate>{},
+      completionSelection: document.grid.cells
+          .take(200)
+          .map((cell) => cell.coordinate)
+          .toSet(),
+      surfaceColor: Colors.white,
+      regionColor: Colors.blue,
+      completionSelectionColor: Colors.teal,
+      glyphLayoutCache: glyphLayoutCache,
+      symbolRenderCache: PatternSymbolRenderCache(document),
+      renderLod: RenderLod.detail,
+      completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
+    );
+    final recorder = PictureRecorder();
 
-      final painter = ViewportPatternPainter(
-        document: document,
-        camera: const PatternCamera(cellSize: 1, origin: Offset.zero),
-        visibleBounds: const GridBounds(
-          startRow: 0,
-          endRow: LargeSamplePatternFixture.rows,
-          startColumn: 0,
-          endColumn: LargeSamplePatternFixture.columns,
-        ),
-        settings: const PatternRenderSettings(
-          showCellColor: false,
-          showGrid: false,
-          showSymbols: false,
-        ),
-        selection: const PatternRenderSelection(
-          threadId: 'dmc-321',
-          selectedSymbolId: 'large-red',
-        ),
-        completedCells: const <GridCoordinate>{},
-        completionSelection: document.grid.cells
-            .take(200)
-            .map((cell) => cell.coordinate)
-            .toSet(),
-        surfaceColor: Colors.white,
-        regionColor: Colors.blue,
-        completionSelectionColor: Colors.teal,
-        glyphLayoutCache: glyphLayoutCache,
-        symbolRenderCache: PatternSymbolRenderCache(document),
-        renderLod: RenderLod.detail,
-        completedOverviewCoordinates: const <int, Set<PatternTileCoordinate>>{},
-      );
-      final recorder = PictureRecorder();
-
-      painter.paint(Canvas(recorder), const Size(200, 100));
-      recorder.endRecording().dispose();
-    },
-  );
+    painter.paint(Canvas(recorder), const Size(200, 100));
+    recorder.endRecording().dispose();
+  });
 
   test('reuses static tile pictures while the camera origin changes', () {
     final fixture = _createCountingDocument();
@@ -407,6 +401,30 @@ void main() {
     );
 
     expect(glyphPictureCache.entryCount, greaterThan(0));
+  });
+
+  test('uses the atlas for glyphs in recorded static tiles', () {
+    final fixture = _createCountingDocument();
+    final layouts = PatternGlyphLayoutCache();
+    final atlases = PatternGlyphAtlasCache();
+    final glyphPictures = PatternGlyphPictureCache();
+    final tiles = PatternTilePictureCache();
+    addTearDown(layouts.dispose);
+    addTearDown(atlases.dispose);
+    addTearDown(glyphPictures.dispose);
+    addTearDown(tiles.dispose);
+    _paintCachedFixture(
+      fixture: fixture,
+      glyphLayoutCache: layouts,
+      glyphAtlasCache: atlases,
+      glyphPictureCache: glyphPictures,
+      tilePictureCache: tiles,
+      camera: const PatternCamera(cellSize: 20, origin: Offset.zero),
+      renderLod: RenderLod.detail,
+    );
+    expect(atlases.entryCount, 1);
+    expect(glyphPictures.entryCount, 0);
+    expect(tiles.entryCount, 1);
   });
 
   test('records static tile glyphs by replaying cached glyph pictures', () {
@@ -725,6 +743,7 @@ void _paintCachedFixture({
   required ({PatternDocument document, _CountingPatternGrid grid}) fixture,
   required PatternGlyphLayoutCache glyphLayoutCache,
   PatternGlyphPictureCache? glyphPictureCache,
+  PatternGlyphAtlasCache? glyphAtlasCache,
   required PatternTilePictureCache tilePictureCache,
   required PatternCamera camera,
   PatternRenderSettings settings = const PatternRenderSettings(
@@ -751,6 +770,7 @@ void _paintCachedFixture({
     completionSelectionColor: Colors.teal,
     glyphLayoutCache: glyphLayoutCache,
     glyphPictureCache: glyphPictureCache,
+    glyphAtlasCache: glyphAtlasCache,
     symbolRenderCache: PatternSymbolRenderCache(fixture.document),
     tilePictureCache: tilePictureCache,
     renderLod: renderLod,
