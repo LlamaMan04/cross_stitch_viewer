@@ -10,6 +10,7 @@ import '../../../domain/progress_models.dart';
 import '../../../domain/value_objects.dart';
 import '../../canonical_color.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
+import '../cache/pattern_cell_image_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
 import '../cache/pattern_overview_density_cache.dart';
@@ -60,6 +61,7 @@ class ViewportPatternPainter extends CustomPainter {
     required this.completedOverviewCoordinates,
     this.pendingOverviewCoordinates,
     this.tilePictureCache,
+    this.cellImageCache,
     this.tilePrefetchCoordinator,
     this.cameraController,
     this.viewportSize,
@@ -208,6 +210,9 @@ class ViewportPatternPainter extends CustomPainter {
 
   /// Shared bounded cache that survives short-lived painter delegates.
   final PatternTilePictureCache? tilePictureCache;
+
+  /// Compact color images shared by grid-mode viewport frames.
+  final PatternCellImageCache? cellImageCache;
 
   /// Viewport-owned coordinator that warms nearby static tile pictures.
   final PatternTilePrefetchCoordinator? tilePrefetchCoordinator;
@@ -368,7 +373,11 @@ class ViewportPatternPainter extends CustomPainter {
           pictureFor: (pictures) => pictures.fillPicture,
         );
       }
-      if (staticTileFrame == null) {
+      if (renderLod == RenderLod.grid &&
+          cellImageCache != null &&
+          cameraController != null) {
+        _paintCellImages(canvas);
+      } else if (staticTileFrame == null) {
         _paintCellFills(canvas);
       } else {
         staticTileFrame.paintFills(canvas, this);

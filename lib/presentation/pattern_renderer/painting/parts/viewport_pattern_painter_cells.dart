@@ -2,6 +2,68 @@ part of '../viewport_pattern_painter.dart';
 
 /// Paints populated cell fills and symbol glyphs for the viewport painter.
 extension _ViewportPatternPainterCells on ViewportPatternPainter {
+  /// Draws compact color tiles, falling back to paths until decoding finishes.
+  void _paintCellImages(Canvas canvas) {
+    if (!settings.showCellColor || visibleBounds.isEmpty) return;
+    final cache = cellImageCache!;
+    final tileSize = PatternGrid.tileSize;
+    final bounds = visibleBounds.clampTo(document.grid.dimensions);
+    if (bounds.isEmpty) return;
+    final paint = Paint()
+      ..filterQuality = FilterQuality.none
+      ..color = Colors.white.withValues(alpha: settings.cellColorOpacity);
+    for (
+      var row = bounds.startRow ~/ tileSize;
+      row <= (bounds.endRow - 1) ~/ tileSize;
+      row++
+    ) {
+      for (
+        var column = bounds.startColumn ~/ tileSize;
+        column <= (bounds.endColumn - 1) ~/ tileSize;
+        column++
+      ) {
+        final coordinate = PatternTileCoordinate(row, column);
+        final image = cache.imageFor(
+          coordinate: coordinate,
+          document: document,
+          symbols: symbolRenderCache,
+          onReady: cameraController!.requestRepaint,
+        );
+        if (image == null) {
+          final tileBounds = GridBounds(
+            startRow: row * tileSize,
+            endRow: math.min(
+              (row + 1) * tileSize,
+              document.grid.dimensions.rows,
+            ),
+            startColumn: column * tileSize,
+            endColumn: math.min(
+              (column + 1) * tileSize,
+              document.grid.dimensions.columns,
+            ),
+          );
+          _paintCellFillsForCells(
+            canvas,
+            document.grid.cellsIntersecting(tileBounds),
+            _cellRect,
+          );
+        } else {
+          canvas.drawImageRect(
+            image,
+            Rect.fromLTWH(0, 0, tileSize.toDouble(), tileSize.toDouble()),
+            Rect.fromLTWH(
+              camera.origin.dx + column * tileSize * camera.cellSize,
+              camera.origin.dy + row * tileSize * camera.cellSize,
+              tileSize * camera.cellSize,
+              tileSize * camera.cellSize,
+            ),
+            paint,
+          );
+        }
+      }
+    }
+  }
+
   /// Paints configured thread-color fills for visible populated cells.
   bool _paintCellFills(Canvas canvas) {
     if (!settings.showCellColor || renderLod == RenderLod.overview) {

@@ -57,7 +57,11 @@ extension _ViewportPatternPainterTiles on ViewportPatternPainter {
   PatternStaticTileRecorder? createStaticTileRecorder() {
     final cache = tilePictureCache;
     final hasFillLayer =
-        settings.showCellColor && renderLod != RenderLod.overview;
+        settings.showCellColor &&
+        renderLod != RenderLod.overview &&
+        !(renderLod == RenderLod.grid &&
+            cellImageCache != null &&
+            cameraController != null);
     final hasGlyphLayer = settings.showSymbols && renderLod == RenderLod.detail;
     if (cache == null || (!hasFillLayer && !hasGlyphLayer)) return null;
     return PatternStaticTileRecorder(

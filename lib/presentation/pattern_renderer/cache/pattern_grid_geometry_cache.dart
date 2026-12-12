@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -103,6 +104,31 @@ class PatternGridGeometryCache {
   final LinkedHashMap<PatternGridGeometryKey, PatternGridGeometry> _entries =
       LinkedHashMap<PatternGridGeometryKey, PatternGridGeometry>();
 
+  /// Last recorded grid display list and the exact inputs used to draw it.
+  ui.Picture? _picture;
+
+  /// Geometry identity for the retained display list.
+  PatternGridGeometryKey? _pictureKey;
+
+  /// Exact cell size used for its screen-space stroke widths.
+  double? _pictureCellSize;
+
+  /// Returns the retained display list when its geometry and scale match.
+  ui.Picture? pictureFor(PatternGridGeometryKey key, double cellSize) =>
+      _pictureKey == key && _pictureCellSize == cellSize ? _picture : null;
+
+  /// Replaces and disposes the previous retained display list.
+  void retainPicture(
+    PatternGridGeometryKey key,
+    double cellSize,
+    ui.Picture picture,
+  ) {
+    _picture?.dispose();
+    _picture = picture;
+    _pictureKey = key;
+    _pictureCellSize = cellSize;
+  }
+
   /// Number of retained grid geometries.
   int get entryCount => _entries.length;
 
@@ -129,6 +155,10 @@ class PatternGridGeometryCache {
   /// Removes all retained paths after a broad renderer invalidation.
   void clear() {
     _entries.clear();
+    _picture?.dispose();
+    _picture = null;
+    _pictureKey = null;
+    _pictureCellSize = null;
   }
 
   /// Releases cache-owned Dart objects when the owning viewport is disposed.

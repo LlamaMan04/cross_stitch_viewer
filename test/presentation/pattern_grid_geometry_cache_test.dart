@@ -78,6 +78,23 @@ void main() {
     expect(cache.acquire(key), isNull);
   });
 
+  test('retains a grid picture only for matching geometry and exact scale', () {
+    final cache = PatternGridGeometryCache();
+    addTearDown(cache.dispose);
+    final key = _key();
+    final recorder = PictureRecorder();
+    Canvas(recorder);
+    final picture = recorder.endRecording();
+
+    cache.retainPicture(key, 40, picture);
+
+    expect(cache.pictureFor(key, 40), same(picture));
+    expect(cache.pictureFor(key, 40.01), isNull);
+    expect(cache.pictureFor(_key(gridColor: Colors.blue), 40), isNull);
+    cache.clear();
+    expect(cache.pictureFor(key, 40), isNull);
+  });
+
   test('replays tile-aligned grid paths after a camera translation', () {
     final document = SamplePatternFixture.create();
     final layouts = PatternGlyphLayoutCache();

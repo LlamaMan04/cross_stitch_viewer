@@ -14,6 +14,7 @@ import 'pattern_camera.dart';
 import 'completed_cell_tile_index.dart';
 import 'selected_symbol_tile_index.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
+import '../cache/pattern_cell_image_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
 import '../cache/pattern_overview_density_cache.dart';
@@ -278,6 +279,7 @@ class _PatternViewportState extends State<PatternViewport> {
                         overviewDensityCache:
                             _renderState._overviewDensityCache,
                         tilePictureCache: _renderState._tilePictureCache,
+                        cellImageCache: _renderState._cellImageCache,
                         tilePrefetchCoordinator:
                             _renderState._tilePrefetchCoordinator,
                         renderLod: cameraController.renderLod,

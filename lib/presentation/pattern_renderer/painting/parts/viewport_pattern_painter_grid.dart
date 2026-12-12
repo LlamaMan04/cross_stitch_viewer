@@ -44,7 +44,26 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
     _configureGridPaints(scale);
     canvas.save();
     canvas.translate(camera.origin.dx, camera.origin.dy);
-    canvas.scale(scale, scale);
+    final retained = cache?.pictureFor(cacheKey, camera.cellSize);
+    if (retained != null) {
+      canvas.drawPicture(retained);
+    } else if (cache != null) {
+      // Record document-local rules so camera translation can reuse them.
+      final recorder = ui.PictureRecorder();
+      final recordingCanvas = Canvas(recorder)..scale(scale, scale);
+      _drawGridGeometry(recordingCanvas, geometry);
+      final picture = recorder.endRecording();
+      cache.retainPicture(cacheKey, camera.cellSize, picture);
+      canvas.drawPicture(picture);
+    } else {
+      canvas.scale(scale, scale);
+      _drawGridGeometry(canvas, geometry);
+    }
+    canvas.restore();
+  }
+
+  /// Draws each rule class with its corresponding screen-space width.
+  void _drawGridGeometry(Canvas canvas, PatternGridGeometry geometry) {
     if (geometry.minorRuleCount > 0) {
       canvas.drawPath(geometry.minorPath, _minorGridPaint);
     }
@@ -54,7 +73,6 @@ extension _ViewportPatternPainterGrid on ViewportPatternPainter {
     if (geometry.outsideRuleCount > 0) {
       canvas.drawPath(geometry.outsidePath, _outsideGridPaint);
     }
-    canvas.restore();
   }
 
   /// Configures unscaled path stroke widths for the current canvas transform.

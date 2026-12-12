@@ -31,6 +31,9 @@ class _PatternViewportRenderState {
   /// Static tile display lists shared by every painter for this viewport.
   final PatternTilePictureCache _tilePictureCache = PatternTilePictureCache();
 
+  /// Compact color tiles reused at every grid-mode zoom level.
+  final PatternCellImageCache _cellImageCache = PatternCellImageCache();
+
   /// Retained settled pictures that may be translated during an active pan.
   final PatternStaticFrameReuse _staticFrameReuse = PatternStaticFrameReuse();
 
@@ -73,6 +76,7 @@ class _PatternViewportRenderState {
   void dispose() {
     _staticFrameReuse.clear();
     _tilePictureCache.dispose();
+    _cellImageCache.dispose();
     _tilePrefetchCoordinator.dispose();
     _glyphLayoutCache.dispose();
     _glyphAtlasCache.dispose();
@@ -97,6 +101,7 @@ class _PatternViewportRenderState {
   /// Coordinates renderer update lifecycle work.
   void update(PatternViewport oldWidget) {
     if (oldWidget.document != widget.document) {
+      _cellImageCache.clear();
       _symbolRenderCache = PatternSymbolRenderCache(widget.document);
       _overviewDensityCache.clear();
       _selectedSymbolTileIndex = SelectedSymbolTileIndex(widget.document);
