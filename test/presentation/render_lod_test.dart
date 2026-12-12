@@ -4,27 +4,27 @@ import 'package:stitch_scope/presentation/pattern_renderer/viewport/render_lod.d
 /// Verifies renderer detail thresholds and transition hysteresis.
 void main() {
   test('selects initial detail levels at the documented thresholds', () {
-    expect(resolveRenderLod(cellSize: 4.4), RenderLod.overview);
-    expect(resolveRenderLod(cellSize: 4.5), RenderLod.grid);
+    expect(resolveRenderLod(cellSize: 5.4), RenderLod.overview);
+    expect(resolveRenderLod(cellSize: 5.5), RenderLod.grid);
     expect(resolveRenderLod(cellSize: 11.9), RenderLod.grid);
     expect(resolveRenderLod(cellSize: 12), RenderLod.detail);
   });
 
   test('retains prior detail near thresholds until hysteresis is crossed', () {
     expect(
-      resolveRenderLod(cellSize: 4.6, previous: RenderLod.overview),
+      resolveRenderLod(cellSize: 5.6, previous: RenderLod.overview),
       RenderLod.overview,
     );
     expect(
-      resolveRenderLod(cellSize: 4.75, previous: RenderLod.overview),
+      resolveRenderLod(cellSize: 5.75, previous: RenderLod.overview),
       RenderLod.grid,
     );
     expect(
-      resolveRenderLod(cellSize: 4.3, previous: RenderLod.grid),
+      resolveRenderLod(cellSize: 5.3, previous: RenderLod.grid),
       RenderLod.grid,
     );
     expect(
-      resolveRenderLod(cellSize: 4.24, previous: RenderLod.grid),
+      resolveRenderLod(cellSize: 5.24, previous: RenderLod.grid),
       RenderLod.overview,
     );
     expect(
