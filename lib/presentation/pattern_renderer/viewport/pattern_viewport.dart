@@ -16,6 +16,7 @@ import 'selected_symbol_tile_index.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
+import '../cache/pattern_overview_density_cache.dart';
 import '../cache/pattern_symbol_render_cache.dart';
 import '../cache/pattern_tile_picture_cache.dart';
 import '../painting/viewport_pattern_painter.dart';
@@ -274,6 +275,8 @@ class _PatternViewportState extends State<PatternViewport> {
                             _renderState._glyphRendererGeneration,
                         symbolRenderCache: _renderState._symbolRenderCache,
                         gridGeometryCache: _renderState._gridGeometryCache,
+                        overviewDensityCache:
+                            _renderState._overviewDensityCache,
                         tilePictureCache: _renderState._tilePictureCache,
                         tilePrefetchCoordinator:
                             _renderState._tilePrefetchCoordinator,

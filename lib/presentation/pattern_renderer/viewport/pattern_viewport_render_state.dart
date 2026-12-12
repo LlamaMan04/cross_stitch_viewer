@@ -21,6 +21,10 @@ class _PatternViewportRenderState {
   final PatternGridGeometryCache _gridGeometryCache =
       PatternGridGeometryCache();
 
+  /// Overview meshes and average colors retained during camera movement.
+  final PatternOverviewDensityCache _overviewDensityCache =
+      PatternOverviewDensityCache();
+
   /// Increments whenever inherited font or renderer inputs invalidate glyphs.
   int _glyphRendererGeneration = 0;
 
@@ -73,6 +77,7 @@ class _PatternViewportRenderState {
     _glyphLayoutCache.dispose();
     _glyphAtlasCache.dispose();
     _gridGeometryCache.dispose();
+    _overviewDensityCache.dispose();
   }
 
   /// Coordinates renderer dependenciesChanged lifecycle work.
@@ -93,6 +98,7 @@ class _PatternViewportRenderState {
   void update(PatternViewport oldWidget) {
     if (oldWidget.document != widget.document) {
       _symbolRenderCache = PatternSymbolRenderCache(widget.document);
+      _overviewDensityCache.clear();
       _selectedSymbolTileIndex = SelectedSymbolTileIndex(widget.document);
       _staticFrameReuse.clear();
       _tilePictureCache.clear();

@@ -19,9 +19,17 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
             ),
           )
         : fineSummaries;
-    _paintOverviewDensityLayer(canvas, fineSummaries, 1 - levels.coarseWeight);
+    _paintOverviewDensityLayer(
+      canvas,
+      levels.fineBlockSize,
+      1 - levels.coarseWeight,
+    );
     if (levels.blendsLevels) {
-      _paintOverviewDensityLayer(canvas, coarseSummaries, levels.coarseWeight);
+      _paintOverviewDensityLayer(
+        canvas,
+        levels.coarseBlockSize,
+        levels.coarseWeight,
+      );
     }
     _paintOverviewAccents(
       canvas,
@@ -42,64 +50,56 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
   /// Paints one summary resolution with the supplied cross-fade [opacity].
   void _paintOverviewDensityLayer(
     Canvas canvas,
-    Iterable<PatternTileSummary> summaries,
+    int blockSize,
     double opacity,
   ) {
     if (opacity <= 0) return;
-    final positions = <Offset>[];
-    final colors = <Color>[];
-    for (final summary in summaries) {
-      final tileRect = _tileRect(summary);
-      final tileRows = math.min(
-        summary.blockSize,
-        document.grid.dimensions.rows -
-            summary.coordinate.row * summary.blockSize,
-      );
-      final tileColumns = math.min(
-        summary.blockSize,
-        document.grid.dimensions.columns -
-            summary.coordinate.column * summary.blockSize,
-      );
-      final density = summary.populatedCellCount / (tileRows * tileColumns);
-      final averageColor = symbolRenderCache.weightedAverageColorFor(
-        summary.symbolCounts,
-      );
-      final densityColor = settings.showCellColor && averageColor != null
-          ? averageColor.withValues(
-              alpha: settings.cellColorOpacity * density * opacity,
-            )
-          : _gridColor.withValues(alpha: 0.18 * density * opacity);
-      _addOverviewRectVertices(positions, colors, tileRect, densityColor);
-    }
-    if (positions.isEmpty) return;
-    canvas.drawVertices(
-      ui.Vertices(ui.VertexMode.triangles, positions, colors: colors),
-      ui.BlendMode.srcOver,
-      _overviewDensityPaint,
+    final bounds = visibleBounds;
+    if (bounds.isEmpty) return;
+    final chunkExtent = blockSize * PatternOverviewDensityCache.chunkSize;
+    canvas.save();
+    canvas.translate(camera.origin.dx, camera.origin.dy);
+    canvas.scale(camera.cellSize);
+    // Match the complete summary blocks selected by the visible-bounds query.
+    canvas.clipRect(
+      Rect.fromLTRB(
+        (bounds.startColumn ~/ blockSize * blockSize).toDouble(),
+        (bounds.startRow ~/ blockSize * blockSize).toDouble(),
+        (((bounds.endColumn - 1) ~/ blockSize + 1) * blockSize).toDouble(),
+        (((bounds.endRow - 1) ~/ blockSize + 1) * blockSize).toDouble(),
+      ),
     );
-  }
-
-  /// Appends two colored triangles that cover one overview summary rectangle.
-  void _addOverviewRectVertices(
-    List<Offset> positions,
-    List<Color> colors,
-    Rect rect,
-    Color color,
-  ) {
-    positions
-      ..add(rect.topLeft)
-      ..add(rect.topRight)
-      ..add(rect.bottomRight)
-      ..add(rect.topLeft)
-      ..add(rect.bottomRight)
-      ..add(rect.bottomLeft);
-    colors
-      ..add(color)
-      ..add(color)
-      ..add(color)
-      ..add(color)
-      ..add(color)
-      ..add(color);
+    for (
+      var row = bounds.startRow ~/ chunkExtent;
+      row <= (bounds.endRow - 1) ~/ chunkExtent;
+      row++
+    ) {
+      for (
+        var column = bounds.startColumn ~/ chunkExtent;
+        column <= (bounds.endColumn - 1) ~/ chunkExtent;
+        column++
+      ) {
+        final mesh = overviewDensityCache.meshFor(
+          grid: document.grid,
+          symbols: symbolRenderCache,
+          blockSize: blockSize,
+          chunkRow: row,
+          chunkColumn: column,
+          showCellColor: settings.showCellColor,
+          opacity: opacity,
+          cellColorOpacity: settings.cellColorOpacity,
+          gridColor: _gridColor,
+        );
+        if (mesh != null) {
+          canvas.drawVertices(
+            mesh,
+            ui.BlendMode.srcOver,
+            _overviewDensityPaint,
+          );
+        }
+      }
+    }
+    canvas.restore();
   }
 
   /// Paints dynamic completion and pending-selection accents at one summary level.

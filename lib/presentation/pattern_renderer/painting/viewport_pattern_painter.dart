@@ -12,6 +12,7 @@ import '../../canonical_color.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
+import '../cache/pattern_overview_density_cache.dart';
 import '../cache/pattern_scale_bucket.dart';
 import '../cache/pattern_symbol_render_cache.dart';
 import '../cache/pattern_tile_picture_cache.dart';
@@ -54,6 +55,7 @@ class ViewportPatternPainter extends CustomPainter {
     this.glyphRendererGeneration = 0,
     required this.symbolRenderCache,
     this.gridGeometryCache,
+    PatternOverviewDensityCache? overviewDensityCache,
     required RenderLod renderLod,
     required this.completedOverviewCoordinates,
     this.pendingOverviewCoordinates,
@@ -65,7 +67,9 @@ class ViewportPatternPainter extends CustomPainter {
         PatternViewportBounds.defaultPrefetchTileDistance,
     this.maximumSynchronousTileRecordingsDuringPan = 1,
     this.staticFrameReuse,
-  }) : completedCellTileIndex =
+  }) : overviewDensityCache =
+           overviewDensityCache ?? PatternOverviewDensityCache(),
+       completedCellTileIndex =
            completedCellTileIndex ?? CompletedCellTileIndex(completedCells),
        selectedSymbolTileIndex =
            selectedSymbolTileIndex ?? SelectedSymbolTileIndex(document),
@@ -198,6 +202,9 @@ class ViewportPatternPainter extends CustomPainter {
 
   /// Shared bounded cache of translation-invariant grid paths.
   final PatternGridGeometryCache? gridGeometryCache;
+
+  /// Translation-independent overview meshes shared across viewport paints.
+  final PatternOverviewDensityCache overviewDensityCache;
 
   /// Shared bounded cache that survives short-lived painter delegates.
   final PatternTilePictureCache? tilePictureCache;
