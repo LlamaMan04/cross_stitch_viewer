@@ -54,20 +54,75 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
     Rect Function(StitchCell cell) rectForCell,
     double cellSize,
   ) {
+    final appearances = <String, ({String glyph, Color foreground})?>{};
+    final leases =
+        <({String glyph, Color foreground}), PatternGlyphPictureLease?>{};
+    final fontSize = (cellSize * 0.58).clamp(12.0, 32.0);
+    final bucket = PatternGlyphPictureCache.quantizeFontSize(fontSize);
     var count = 0;
-    for (final cell in cells) {
-      final metadata = symbolRenderCache.metadataFor(cell.symbolId);
-      if (metadata == null) continue;
-      _paintGlyph(
-        canvas,
-        rectForCell(cell),
-        metadata.symbol,
-        _staticCellBackground(metadata),
-        cellSize,
-      );
-      count++;
+    try {
+      for (final cell in cells) {
+        final appearance = appearances.putIfAbsent(cell.symbolId, () {
+          final metadata = symbolRenderCache.metadataFor(cell.symbolId);
+          if (metadata == null) return null;
+          final background = _staticCellBackground(metadata);
+          return (
+            glyph: metadata.symbol.displayGlyph,
+            foreground: background.computeLuminance() > 0.45
+                ? Colors.black87
+                : Colors.white,
+          );
+        });
+        if (appearance == null) continue;
+        final cache = glyphPictureCache;
+        final lease = cache == null
+            ? null
+            : leases.putIfAbsent(appearance, () {
+                final key = PatternGlyphPictureKey(
+                  glyph: appearance.glyph,
+                  foreground: appearance.foreground,
+                  fontSizeBucket: bucket,
+                  fontFamily: PatternGlyphLayoutCache.fontFamily,
+                  fontWeight: PatternGlyphLayoutCache.fontWeight.value,
+                  textDirection: PatternGlyphLayoutCache.textDirection,
+                  rendererGeneration: glyphRendererGeneration,
+                );
+                return cache.acquire(key) ??
+                    _recordGlyphPicture(
+                      cache: cache,
+                      key: key,
+                      fontSize: PatternGlyphPictureCache.fontSizeForBucket(
+                        bucket,
+                      ),
+                    );
+              });
+        final rect = rectForCell(cell);
+        if (lease == null) {
+          _paintGlyphLayout(
+            canvas,
+            rect,
+            appearance.glyph,
+            appearance.foreground,
+            fontSize,
+          );
+        } else {
+          final picture = lease.glyphPicture;
+          canvas.save();
+          canvas.translate(
+            rect.center.dx - picture.width / 2,
+            rect.center.dy - picture.height / 2,
+          );
+          canvas.drawPicture(picture.picture);
+          canvas.restore();
+        }
+        count++;
+      }
+      return count;
+    } finally {
+      for (final lease in leases.values) {
+        lease?.release();
+      }
     }
-    return count;
   }
 
   /// Resolves the immutable background used for cached glyph contrast.
@@ -89,72 +144,6 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
     camera.cellSize,
     camera.cellSize,
   );
-
-  /// Paints a centered symbol glyph with contrast against its thread color.
-  void _paintGlyph(
-    Canvas canvas,
-    Rect rect,
-    SymbolDefinition symbol,
-    Color backgroundColor,
-    double cellSize,
-  ) {
-    // Choose a non-color-dependent foreground contrast for each glyph.
-    final foreground = backgroundColor.computeLuminance() > 0.45
-        ? Colors.black87
-        : Colors.white;
-    final requestedFontSize = (cellSize * 0.58).clamp(12.0, 32.0);
-    final glyphPictureCache = this.glyphPictureCache;
-    if (glyphPictureCache == null) {
-      _paintGlyphLayout(
-        canvas,
-        rect,
-        symbol.displayGlyph,
-        foreground,
-        requestedFontSize,
-      );
-      return;
-    }
-    final fontSizeBucket = PatternGlyphPictureCache.quantizeFontSize(
-      requestedFontSize,
-    );
-    final key = PatternGlyphPictureKey(
-      glyph: symbol.displayGlyph,
-      foreground: foreground,
-      fontSizeBucket: fontSizeBucket,
-      fontFamily: PatternGlyphLayoutCache.fontFamily,
-      fontWeight: PatternGlyphLayoutCache.fontWeight.value,
-      textDirection: PatternGlyphLayoutCache.textDirection,
-      rendererGeneration: glyphRendererGeneration,
-    );
-    var lease = glyphPictureCache.acquire(key);
-    lease ??= _recordGlyphPicture(
-      cache: glyphPictureCache,
-      key: key,
-      fontSize: PatternGlyphPictureCache.fontSizeForBucket(fontSizeBucket),
-    );
-    if (lease == null) {
-      _paintGlyphLayout(
-        canvas,
-        rect,
-        symbol.displayGlyph,
-        foreground,
-        requestedFontSize,
-      );
-      return;
-    }
-    try {
-      final glyphPicture = lease.glyphPicture;
-      canvas.save();
-      canvas.translate(
-        rect.center.dx - glyphPicture.width / 2,
-        rect.center.dy - glyphPicture.height / 2,
-      );
-      canvas.drawPicture(glyphPicture.picture);
-      canvas.restore();
-    } finally {
-      lease.release();
-    }
-  }
 
   /// Records a layout into a reusable picture or disposes a rejected recording.
   PatternGlyphPictureLease? _recordGlyphPicture({

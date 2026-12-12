@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../../domain/pattern_definitions.dart';
 import '../../../domain/pattern_document.dart';
 import '../../../domain/pattern_grid.dart';
 import '../../../domain/progress_models.dart';
