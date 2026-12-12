@@ -414,6 +414,44 @@ void main() {
     expect(selectedCoordinate, const GridCoordinate(0, 0));
   });
 
+  testWidgets('selected backstitches yield their buffer to populated cells', (
+    tester,
+  ) async {
+    final document = SamplePatternFixture.create();
+    var selection = const PatternRenderSelection();
+    String? symbol;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => PatternRenderView(
+            document: document,
+            selection: selection,
+            onBackstitchSelected: (value) => setState(() => selection = value),
+            onSymbolSelected: (value) => setState(() => symbol = value),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final canvas = find.byKey(const ValueKey('pattern-grid-canvas'));
+    final camera = _painter(tester, canvas).camera;
+    final line =
+        tester.getTopLeft(canvas) + camera.gridToScreen(row: 0, column: 0.5);
+    final nearLine = line + const Offset(0, 8);
+    await tester.tapAt(nearLine);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(selection.selectedBackstitchDefinitionId, 'flower-outline');
+
+    await tester.tapAt(nearLine);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(symbol, 'flower');
+
+    await tester.tapAt(line);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(selection.selectedBackstitchDefinitionId, 'flower-outline');
+  });
+
   testWidgets('does not select cells while the renderer is in overview LOD', (
     tester,
   ) async {

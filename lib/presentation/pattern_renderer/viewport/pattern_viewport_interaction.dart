@@ -127,7 +127,7 @@ class _PatternViewportInteraction {
     widget.onSymbolSelected?.call(cell?.symbolId);
   }
 
-  /// Returns the nearest visible segment within a touch-friendly tolerance.
+  /// Returns the nearest segment within its selection-dependent hit area.
   BackstitchRenderMetadata? _nearestBackstitchAt(
     Offset point,
     PatternCamera camera,
@@ -143,9 +143,8 @@ class _PatternViewportInteraction {
           ViewportPatternPainter.minimumBackstitchStrokeWidth,
           ViewportPatternPainter.maximumBackstitchStrokeWidth,
         );
-    final tolerance = math.max(12.0, strokeWidth / 2 + 6);
     BackstitchRenderMetadata? nearest;
-    var nearestDistance = tolerance;
+    var nearestDistance = double.infinity;
     for (final line in _renderState._symbolRenderCache.backstitchesIntersecting(
       bounds,
     )) {
@@ -167,7 +166,15 @@ class _PatternViewportInteraction {
                 .clamp(0.0, 1.0)
                 .toDouble();
       final distance = (point - (start + direction * progress)).distance;
-      if (distance < nearestDistance) {
+      // Selected thread lines use their visible stroke, leaving nearby cells
+      // accessible while other lines retain their touch-friendly hit area.
+      final isSelected =
+          widget.selection.hasBackstitchSelection &&
+          line.threadId == widget.selection.threadId;
+      final tolerance = isSelected
+          ? strokeWidth / 2
+          : math.max(12.0, strokeWidth / 2 + 6);
+      if (distance <= tolerance && distance < nearestDistance) {
         nearest = line;
         nearestDistance = distance;
       }
