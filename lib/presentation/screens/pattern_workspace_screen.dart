@@ -10,6 +10,7 @@ import '../../domain/value_objects.dart';
 import '../pattern_renderer/viewport/pattern_interaction.dart';
 import '../pattern_renderer/viewport/pattern_render_selection.dart';
 import '../pattern_renderer/view/pattern_render_view.dart';
+import 'pattern_presentation_screen.dart';
 import 'pattern_workspace_controls.dart';
 import 'pattern_workspace_palette.dart';
 import 'pattern_workspace_settings_panel.dart';
@@ -237,6 +238,12 @@ class _PatternWorkspaceScreenState extends State<PatternWorkspaceScreen> {
                     onCompletedOpacityChanged: _previewCompletedOpacity,
                     onCompletedOpacityChangeEnd: _saveCompletedOpacity,
                     onClose: _closeActiveMenuOption,
+                    onPresentation: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            PatternPresentationScreen(document: document),
+                      ),
+                    ),
                   ),
                 ),
               if (_showSymbolPalette)

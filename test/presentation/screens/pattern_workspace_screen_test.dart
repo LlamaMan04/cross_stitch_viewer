@@ -13,6 +13,52 @@ import '../../support/library_app_harness.dart';
 
 /// Covers workspace menus, settings, completion actions, and symbol selection.
 void main() {
+  testWidgets('presentation opens from settings, zooms, and closes', (
+    tester,
+  ) async {
+    final documents = InMemoryPatternDocumentRepository();
+    await tester.pumpWidget(
+      buildLibraryApp(documents, seedDocument: SamplePatternFixture.create()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Garden Sampler'));
+    await tester.pumpAndSettle();
+    await selectWorkspaceMenuOption(
+      tester,
+      const ValueKey('floating-menu-renderer-settings'),
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('open-presentation')),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('renderer-settings-panel')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.byKey(const ValueKey('open-presentation')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('presentation-canvas')), findsOneWidget);
+    final image = tester
+        .widget<RawImage>(find.byKey(const ValueKey('presentation-canvas')))
+        .image!;
+    final dimensions = SamplePatternFixture.create().grid.dimensions;
+    expect(image.width, dimensions.columns * 4);
+    expect(image.height, dimensions.rows * 4);
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byKey(const ValueKey('presentation-viewer')),
+    );
+    expect(viewer.maxScale, greaterThan(1));
+    await tester.tap(find.byKey(const ValueKey('close-presentation')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('presentation-canvas')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('renderer-settings-panel')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('floating menu activates only one workspace surface', (
     tester,
   ) async {

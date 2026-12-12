@@ -13,6 +13,7 @@ class PatternRenderSettingsPanel extends StatelessWidget {
     required this.onCompletedOpacityChanged,
     required this.onCompletedOpacityChangeEnd,
     required this.onClose,
+    required this.onPresentation,
     super.key,
   });
 
@@ -36,6 +37,9 @@ class PatternRenderSettingsPanel extends StatelessWidget {
 
   /// Closes renderer settings without reopening the floating menu.
   final VoidCallback onClose;
+
+  /// Opens the separate presentation view.
+  final VoidCallback onPresentation;
 
   /// Builds scrollable controls that fit desktop and compact-height layouts.
   @override
@@ -270,6 +274,16 @@ class PatternRenderSettingsPanel extends StatelessWidget {
               ),
             ),
           ],
+          const Divider(height: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: FilledButton.icon(
+              key: const ValueKey('open-presentation'),
+              onPressed: onPresentation,
+              icon: const Icon(Icons.fullscreen),
+              label: const Text('Presentation mode'),
+            ),
+          ),
         ],
       ),
     );
