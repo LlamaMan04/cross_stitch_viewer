@@ -107,7 +107,7 @@ class PatternRenderSettingsPanel extends StatelessWidget {
             value: settings.showGrid,
             onChanged: (value) => onChanged(settings.copyWith(showGrid: value)),
           ),
-          if (settings.showGrid)
+          if (settings.showGrid) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: DropdownButtonFormField<GridColorPreset>(
@@ -138,60 +138,63 @@ class PatternRenderSettingsPanel extends StatelessWidget {
                 },
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: DropdownButtonFormField<SelectionHighlightColorPreset>(
-              key: const ValueKey('selection-highlight-color-setting'),
-              initialValue: settings.selectionHighlightColor,
-              decoration: const InputDecoration(
-                labelText: 'Selection highlight',
-                isDense: true,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: DropdownButtonFormField<SelectionHighlightColorPreset>(
+                key: const ValueKey('selection-highlight-color-setting'),
+                initialValue: settings.selectionHighlightColor,
+                decoration: const InputDecoration(
+                  labelText: 'Selection highlight',
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: SelectionHighlightColorPreset.amber,
+                    child: Text('Amber'),
+                  ),
+                  DropdownMenuItem(
+                    value: SelectionHighlightColorPreset.teal,
+                    child: Text('Teal'),
+                  ),
+                  DropdownMenuItem(
+                    value: SelectionHighlightColorPreset.magenta,
+                    child: Text('Magenta'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    onChanged(
+                      settings.copyWith(selectionHighlightColor: value),
+                    );
+                  }
+                },
               ),
-              items: const [
-                DropdownMenuItem(
-                  value: SelectionHighlightColorPreset.amber,
-                  child: Text('Amber'),
-                ),
-                DropdownMenuItem(
-                  value: SelectionHighlightColorPreset.teal,
-                  child: Text('Teal'),
-                ),
-                DropdownMenuItem(
-                  value: SelectionHighlightColorPreset.magenta,
-                  child: Text('Magenta'),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  onChanged(settings.copyWith(selectionHighlightColor: value));
-                }
-              },
             ),
-          ),
-          SwitchListTile(
-            key: const ValueKey('show-top-ruler-setting'),
-            dense: true,
-            title: const Text('Top ruler'),
-            value: settings.showTopRuler,
-            onChanged: (value) =>
-                onChanged(settings.copyWith(showTopRuler: value)),
-          ),
-          SwitchListTile(
-            key: const ValueKey('show-left-ruler-setting'),
-            dense: true,
-            title: const Text('Left ruler'),
-            value: settings.showLeftRuler,
-            onChanged: (value) =>
-                onChanged(settings.copyWith(showLeftRuler: value)),
-          ),
-          SwitchListTile(
-            key: const ValueKey('show-regions-setting'),
-            dense: true,
-            title: const Text('Source regions'),
-            value: settings.showRegions,
-            onChanged: (value) =>
-                onChanged(settings.copyWith(showRegions: value)),
-          ),
+            SwitchListTile(
+              key: const ValueKey('show-top-ruler-setting'),
+              dense: true,
+              title: const Text('Top ruler'),
+              value: settings.showTopRuler,
+              onChanged: (value) =>
+                  onChanged(settings.copyWith(showTopRuler: value)),
+            ),
+            SwitchListTile(
+              key: const ValueKey('show-left-ruler-setting'),
+              dense: true,
+              title: const Text('Left ruler'),
+              value: settings.showLeftRuler,
+              onChanged: (value) =>
+                  onChanged(settings.copyWith(showLeftRuler: value)),
+            ),
+            SwitchListTile(
+              key: const ValueKey('show-regions-setting'),
+              dense: true,
+              title: const Text('Source regions'),
+              value: settings.showRegions,
+              onChanged: (value) =>
+                  onChanged(settings.copyWith(showRegions: value)),
+            ),
+          ],
           const Divider(height: 24),
           _buildSectionHeader(context, 'Completion tracking'),
           SwitchListTile(
