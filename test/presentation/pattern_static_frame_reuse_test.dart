@@ -116,6 +116,59 @@ void main() {
     expect(reuse.retainedTileCount, 0);
   });
 
+  test('replays an evicted picture while the retained frame owns it', () async {
+    final document = SamplePatternFixture.create();
+    final cache = PatternTilePictureCache(maximumEstimatedBytes: 100);
+    final recorder = _recorder(
+      document,
+      cache,
+      recordPictures: ({
+        required coordinate,
+        required recordedCellSize,
+        required cells,
+      }) => _oversizedFillPictures(),
+    );
+    final reuse = PatternStaticFrameReuse();
+    addTearDown(cache.dispose);
+    addTearDown(reuse.clear);
+    const first = PatternTileCoordinate(0, 0);
+    const camera = PatternCamera(cellSize: 20, origin: Offset.zero);
+    expect(recorder.warm(first), isTrue);
+    reuse.capture(
+      coordinates: const [first],
+      recorder: recorder,
+      camera: camera,
+    );
+
+    final second = recorder.keyFor(const PatternTileCoordinate(0, 1));
+    final secondLease = cache.putAndAcquire(second, _pictures())!;
+    secondLease.release();
+    expect(cache.contains(recorder.keyFor(first)), isFalse);
+    expect(cache.estimatedBytes, 100);
+
+    final pictureRecorder = PictureRecorder();
+    reuse.paintLayer(
+      canvas: Canvas(pictureRecorder),
+      camera: camera,
+      bounds: const GridBounds(
+        startRow: 0,
+        endRow: 1,
+        startColumn: 0,
+        endColumn: 1,
+      ),
+      dimensions: const PatternDimensions(1, 1),
+      pictureFor: (pictures) => pictures.fillPicture,
+    );
+    final picture = pictureRecorder.endRecording();
+    final image = await picture.toImage(20, 20);
+    final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
+    expect(_alphaAt(bytes!, x: 10, y: 10, width: 20), 255);
+    image.dispose();
+    picture.dispose();
+    reuse.clear();
+    expect(reuse.hasRetainedFrame, isFalse);
+  });
+
   test(
     'clips translated retained pictures to the active document extent',
     () async {

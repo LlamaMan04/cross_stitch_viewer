@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/pattern_backstitch.dart';
 import '../../domain/pattern_definitions.dart';
 import '../../domain/pattern_document.dart';
+import '../canonical_color.dart';
 import '../pattern_renderer/viewport/pattern_render_selection.dart';
 
 /// Floating symbol palette and selected-thread inspector.
@@ -254,7 +255,7 @@ class _SymbolSwatch extends StatelessWidget {
   /// Builds a contrast-aware glyph over the imported thread color.
   @override
   Widget build(BuildContext context) {
-    final color = _parseThreadColor(thread.color);
+    final color = colorFromCanonicalRgb(thread.color);
     final foreground = color.computeLuminance() > 0.45
         ? Colors.black87
         : Colors.white;
@@ -303,7 +304,7 @@ class _BackstitchSwatch extends StatelessWidget {
       width: size * 0.68,
       height: 5,
       decoration: BoxDecoration(
-        color: _parseThreadColor(thread.color),
+        color: colorFromCanonicalRgb(thread.color),
         borderRadius: BorderRadius.circular(3),
       ),
     ),
@@ -338,7 +339,3 @@ String _stitchTypeLabel(StitchType? type) {
       return 'Multiple or not specified';
   }
 }
-
-/// Converts a validated domain thread color to an opaque Flutter color.
-Color _parseThreadColor(String value) =>
-    Color(int.parse('FF${value.substring(1)}', radix: 16));

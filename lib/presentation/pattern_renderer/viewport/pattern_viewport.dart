@@ -9,6 +9,7 @@ import '../../../domain/pattern_document.dart';
 import '../../../domain/pattern_grid.dart';
 import '../../../domain/progress_models.dart';
 import '../../../domain/value_objects.dart';
+import '../../canonical_color.dart';
 import 'pattern_camera.dart';
 import 'completed_cell_tile_index.dart';
 import 'selected_symbol_tile_index.dart';
@@ -157,9 +158,9 @@ class _PatternViewportState extends State<PatternViewport> {
   void didUpdateWidget(covariant PatternViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.document != widget.document) {
+      _interaction._resetForDocumentChange();
       _cameraController?.dispose();
       _cameraController = null;
-      _interaction._gestureStartCamera = null;
     }
     _renderState.update(oldWidget);
   }
@@ -214,7 +215,7 @@ class _PatternViewportState extends State<PatternViewport> {
                     showTopRuler: showTopRuler,
                     showLeftRuler: showLeftRuler,
                     rulerColor: ViewportRulerPainter.backgroundColor,
-                    tickColor: _renderState._gridColor(
+                    tickColor: colorFromCanonicalRgb(
                       widget.settings.gridColor.colorHex,
                     ),
                     labelColor: colors.onSurfaceVariant,
@@ -254,7 +255,7 @@ class _PatternViewportState extends State<PatternViewport> {
                         visibleBounds: viewportBounds.paintBounds,
                         settings: widget.settings,
                         selection: widget.selection,
-                        completedCells: widget.completedCells,
+                        completedCells: _renderState._indexedCompletedCells,
                         completedCellTileIndex:
                             _renderState._completedCellTileIndex,
                         selectedSymbolTileIndex:

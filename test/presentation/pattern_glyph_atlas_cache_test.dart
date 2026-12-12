@@ -1,4 +1,4 @@
-﻿import 'dart:ui' as ui;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,5 +77,72 @@ void main() {
     image.dispose();
     picture.dispose();
   });
-}
 
+  test('distinguishes appearance sets at the same scale', () {
+    final layouts = PatternGlyphLayoutCache();
+    final cache = PatternGlyphAtlasCache();
+    addTearDown(layouts.dispose);
+    addTearDown(cache.dispose);
+    const a = (glyph: 'A', foreground: Colors.black);
+    const b = (glyph: 'B', foreground: Colors.red);
+    final first = cache.atlasFor(
+      fontBucket: 64,
+      pixelRatio: 2,
+      appearances: [a],
+      layouts: layouts,
+    );
+    final second = cache.atlasFor(
+      fontBucket: 64,
+      pixelRatio: 2,
+      appearances: [a, b],
+      layouts: layouts,
+    );
+    expect(second, isNotNull);
+    expect(second, isNot(same(first)));
+    expect(second!.glyphs[b], isNotNull);
+    expect(
+      cache.atlasFor(
+        fontBucket: 64,
+        pixelRatio: 2,
+        appearances: [b, a],
+        layouts: layouts,
+      ),
+      same(second),
+    );
+  });
+
+  test('caches an empty atlas request until cleared', () {
+    final layouts = PatternGlyphLayoutCache();
+    final cache = PatternGlyphAtlasCache(maximumEntries: 1);
+    addTearDown(layouts.dispose);
+    addTearDown(cache.dispose);
+    expect(
+      cache.atlasFor(
+        fontBucket: 64,
+        pixelRatio: 1,
+        appearances: const [],
+        layouts: layouts,
+      ),
+      isNull,
+    );
+    expect(
+      cache.atlasFor(
+        fontBucket: 64,
+        pixelRatio: 1,
+        appearances: const [],
+        layouts: layouts,
+      ),
+      isNull,
+    );
+    cache.clear();
+    expect(
+      cache.atlasFor(
+        fontBucket: 64,
+        pixelRatio: 1,
+        appearances: const [(glyph: 'A', foreground: Colors.black)],
+        layouts: layouts,
+      ),
+      isNotNull,
+    );
+  });
+}

@@ -4,10 +4,10 @@ part of '../viewport_pattern_painter.dart';
 extension _ViewportPatternPainterTiles on ViewportPatternPainter {
   /// Resolves cached or direct static content for every visible source tile.
   _StaticTileFrame _prepareStaticTileFrame({
+    required PatternStaticTileRecorder? recorder,
     Set<PatternTileCoordinate> excludedCoordinates =
         const <PatternTileCoordinate>{},
   }) {
-    final recorder = createStaticTileRecorder();
     if (recorder == null || visibleBounds.isEmpty) {
       return const _StaticTileFrame();
     }

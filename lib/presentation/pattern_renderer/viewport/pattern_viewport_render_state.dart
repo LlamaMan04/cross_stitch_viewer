@@ -134,20 +134,30 @@ class _PatternViewportRenderState {
       _indexedCompletedCells.length == completedCells.length &&
       _indexedCompletedCells.containsAll(completedCells);
 
-  /// Indexes coordinates into every supported overview resolution.
+  /// Indexes coordinates into every supported overview resolution in one pass.
   Map<int, Set<PatternTileCoordinate>> _indexOverviewCoordinates(
     Set<GridCoordinate> coordinates,
-  ) => Map<int, Set<PatternTileCoordinate>>.unmodifiable({
-    for (final blockSize in PatternGrid.overviewBlockSizes)
-      blockSize: Set<PatternTileCoordinate>.unmodifiable(
-        coordinates.map(
-          (coordinate) => PatternTileCoordinate(
+  ) {
+    // Each coordinate contributes to each summary level; retain no caller data.
+    final blocks = <int, Set<PatternTileCoordinate>>{
+      for (final blockSize in PatternGrid.overviewBlockSizes)
+        blockSize: <PatternTileCoordinate>{},
+    };
+    for (final coordinate in coordinates) {
+      for (final blockSize in PatternGrid.overviewBlockSizes) {
+        blocks[blockSize]!.add(
+          PatternTileCoordinate(
             coordinate.row ~/ blockSize,
             coordinate.column ~/ blockSize,
           ),
-        ),
-      ),
-  });
+        );
+      }
+    }
+    return Map<int, Set<PatternTileCoordinate>>.unmodifiable({
+      for (final entry in blocks.entries)
+        entry.key: Set<PatternTileCoordinate>.unmodifiable(entry.value),
+    });
+  }
 
   /// Whether changed settings alter recorded tile picture output.
   bool _staticTilePictureSettingsChanged(PatternRenderSettings oldSettings) =>
@@ -159,8 +169,4 @@ class _PatternViewportRenderState {
   bool _gridGeometrySettingsChanged(PatternRenderSettings oldSettings) =>
       oldSettings.showGrid != widget.settings.showGrid ||
       oldSettings.gridColor != widget.settings.gridColor;
-
-  /// Converts a persisted `#RRGGBB` grid preset into an opaque Flutter color.
-  Color _gridColor(String colorHex) =>
-      Color(int.parse('FF${colorHex.substring(1)}', radix: 16));
 }

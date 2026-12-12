@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stitch_scope/app/test_patterns/large_sample_pattern_fixture.dart';
@@ -19,6 +20,80 @@ import 'package:stitch_scope/presentation/pattern_renderer/painting/viewport_pat
 
 /// Covers navigation and completion-selection interactions in the viewport.
 void main() {
+  for (final overview in [false, true]) {
+    testWidgets(
+      'repaints ${overview ? 'overview' : 'detail'} after in-place completion changes',
+      (tester) async {
+        // Keep the document and set identities stable across the rebuild.
+        final document = overview
+            ? LargeSamplePatternFixture.create()
+            : SamplePatternFixture.create();
+        final completed = <GridCoordinate>{};
+        final coordinate =
+            document.grid.cells[document.grid.cells.length ~/ 2].coordinate;
+
+        // Rebuild only the progress input while keeping the viewport mounted.
+        Widget view() => MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 200,
+              height: 150,
+              child: PatternRenderView(
+                document: document,
+                completedCells: completed,
+                settings: const PatternRenderSettings(
+                  showSymbols: false,
+                  showGrid: false,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(view());
+        await tester.pumpAndSettle();
+        final canvasFinder = find.byKey(const ValueKey('pattern-grid-canvas'));
+        final beforePainter =
+            tester.widget<CustomPaint>(canvasFinder).painter!
+                as ViewportPatternPainter;
+        expect(
+          beforePainter.renderLod,
+          overview ? RenderLod.overview : RenderLod.detail,
+        );
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('pattern-render-boundary')),
+        );
+        // Image rasterization completes outside the test's fake async clock.
+        Future<List<int>> capturePixels() async {
+          final pixels = await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            try {
+              return (await image.toByteData())!.buffer.asUint8List().toList();
+            } finally {
+              image.dispose();
+            }
+          });
+          return pixels!;
+        }
+
+        final beforePixels = await capturePixels();
+
+        completed.add(coordinate);
+        await tester.pumpWidget(view());
+        await tester.pumpAndSettle();
+        final afterPainter =
+            tester.widget<CustomPaint>(canvasFinder).painter!
+                as ViewportPatternPainter;
+        final afterPixels = await capturePixels();
+
+        expect(beforePainter.completedCells, isEmpty);
+        expect(afterPainter.completedCells, contains(coordinate));
+        expect(afterPainter.shouldRepaint(beforePainter), isTrue);
+        expect(afterPixels, isNot(orderedEquals(beforePixels)));
+      },
+    );
+  }
+
   testWidgets('pans the large pattern with a direct camera transform', (
     tester,
   ) async {
@@ -177,6 +252,71 @@ void main() {
     ]);
     expect(cameraAfter.origin, cameraBefore.origin);
     expect(cameraAfter.cellSize, cameraBefore.cellSize);
+  });
+
+  testWidgets('two quick pans do not start an additive selection', (
+    tester,
+  ) async {
+    final addedCoordinates = <GridCoordinate>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PatternRenderView(
+          document: LargeSamplePatternFixture.create(),
+          interactionMode: PatternInteractionMode.editCompletion,
+          onCompletionCellAdded: addedCoordinates.add,
+        ),
+      ),
+    );
+    await tester.pump();
+    final canvasFinder = find.byKey(const ValueKey('pattern-grid-canvas'));
+    final painter = _painter(tester, canvasFinder);
+    final start = tester.getCenter(canvasFinder);
+    final first = await tester.startGesture(start);
+    await first.moveBy(const Offset(0, -25));
+    await first.moveBy(const Offset(0, -40));
+    await first.up();
+    await tester.pump(const Duration(milliseconds: 50));
+    final afterFirst = painter.camera;
+    final second = await tester.startGesture(start + const Offset(0, -65));
+    await second.moveBy(const Offset(0, -25));
+    await second.moveBy(const Offset(0, -40));
+    await second.up();
+    await tester.pump();
+
+    expect(painter.camera.origin.dy, lessThan(afterFirst.origin.dy));
+    expect(addedCoordinates, isEmpty);
+  });
+
+  testWidgets('cancelled modifier selection does not suppress the next tap', (
+    tester,
+  ) async {
+    final selected = <GridCoordinate>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PatternRenderView(
+          document: SamplePatternFixture.create(),
+          interactionMode: PatternInteractionMode.editCompletion,
+          onCompletionCellSelected: selected.add,
+        ),
+      ),
+    );
+    await tester.pump();
+    final canvasFinder = find.byKey(const ValueKey('pattern-grid-canvas'));
+    final painter = _painter(tester, canvasFinder);
+    final cell =
+        tester.getTopLeft(canvasFinder) +
+        painter.camera.gridToScreen(row: 0.5, column: 0.5);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    final gesture = await tester.startGesture(
+      cell,
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.cancel();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tapAt(cell);
+    await tester.pump();
+
+    expect(selected, <GridCoordinate>[const GridCoordinate(0, 0)]);
   });
 
   testWidgets(
@@ -500,91 +640,90 @@ void main() {
     expect(camera.origin.dy.isFinite, isTrue);
   });
 
-  testWidgets(
-    'invalidates renderer caches for document and settings changes',
-    (tester) async {
-      final initialDocument = SamplePatternFixture.create();
-      const initialSettings = PatternRenderSettings(
-        showCellColor: true,
-        showGrid: true,
-      );
-      await _pumpViewport(
-        tester,
-        document: initialDocument,
-        settings: initialSettings,
-        theme: ThemeData(colorSchemeSeed: Colors.blue),
-      );
+  testWidgets('invalidates renderer caches for document and settings changes', (
+    tester,
+  ) async {
+    final initialDocument = SamplePatternFixture.create();
+    const initialSettings = PatternRenderSettings(
+      showCellColor: true,
+      showGrid: true,
+    );
+    await _pumpViewport(
+      tester,
+      document: initialDocument,
+      settings: initialSettings,
+      theme: ThemeData(colorSchemeSeed: Colors.blue),
+    );
 
-      final initialPainter = _painter(
-        tester,
-        find.byKey(const ValueKey('pattern-grid-canvas')),
-      );
-      final tileCache = initialPainter.tilePictureCache!;
-      final gridCache = initialPainter.gridGeometryCache!;
-      final initialTileKey = _tileKey(initialPainter, initialDocument);
-      final initialGridKey = _gridKey(initialPainter, initialDocument);
+    final initialPainter = _painter(
+      tester,
+      find.byKey(const ValueKey('pattern-grid-canvas')),
+    );
+    final tileCache = initialPainter.tilePictureCache!;
+    final gridCache = initialPainter.gridGeometryCache!;
+    final initialTileKey = _tileKey(initialPainter, initialDocument);
+    final initialGridKey = _gridKey(initialPainter, initialDocument);
 
-      expect(tileCache.contains(initialTileKey), isTrue);
-      expect(gridCache.acquire(initialGridKey), isNotNull);
+    expect(tileCache.contains(initialTileKey), isTrue);
+    expect(gridCache.acquire(initialGridKey), isNotNull);
 
-      await _pumpViewport(
-        tester,
-        document: initialDocument,
-        settings: initialSettings,
-        theme: ThemeData(
-          colorScheme: const ColorScheme.dark(),
-          fontFamily: 'Roboto',
-        ),
-      );
+    await _pumpViewport(
+      tester,
+      document: initialDocument,
+      settings: initialSettings,
+      theme: ThemeData(
+        colorScheme: const ColorScheme.dark(),
+        fontFamily: 'Roboto',
+      ),
+    );
 
-      final themedPainter = _painter(
-        tester,
-        find.byKey(const ValueKey('pattern-grid-canvas')),
-      );
-      expect(tileCache.entryCount, greaterThan(0));
-      expect(gridCache.entryCount, greaterThan(0));
+    final themedPainter = _painter(
+      tester,
+      find.byKey(const ValueKey('pattern-grid-canvas')),
+    );
+    expect(tileCache.entryCount, greaterThan(0));
+    expect(gridCache.entryCount, greaterThan(0));
 
-      final replacementDocument = SamplePatternFixture.create();
-      await _pumpViewport(
-        tester,
-        document: replacementDocument,
-        settings: initialSettings,
-        theme: ThemeData(
-          colorScheme: const ColorScheme.dark(),
-          fontFamily: 'Roboto',
-        ),
-      );
+    final replacementDocument = SamplePatternFixture.create();
+    await _pumpViewport(
+      tester,
+      document: replacementDocument,
+      settings: initialSettings,
+      theme: ThemeData(
+        colorScheme: const ColorScheme.dark(),
+        fontFamily: 'Roboto',
+      ),
+    );
 
-      expect(tileCache.contains(initialTileKey), isFalse);
+    expect(tileCache.contains(initialTileKey), isFalse);
 
-      const changedSettings = PatternRenderSettings(
-        showCellColor: false,
-        showGrid: true,
-      );
-      await _pumpViewport(
-        tester,
-        document: replacementDocument,
-        settings: changedSettings,
-        theme: ThemeData(
-          colorScheme: const ColorScheme.dark(),
-          fontFamily: 'Roboto',
-        ),
-      );
+    const changedSettings = PatternRenderSettings(
+      showCellColor: false,
+      showGrid: true,
+    );
+    await _pumpViewport(
+      tester,
+      document: replacementDocument,
+      settings: changedSettings,
+      theme: ThemeData(
+        colorScheme: const ColorScheme.dark(),
+        fontFamily: 'Roboto',
+      ),
+    );
 
-      final settingsPainter = _painter(
-        tester,
-        find.byKey(const ValueKey('pattern-grid-canvas')),
-      );
-      expect(
-        tileCache.contains(_tileKey(themedPainter, replacementDocument)),
-        isFalse,
-      );
-      expect(
-        tileCache.contains(_tileKey(settingsPainter, replacementDocument)),
-        isTrue,
-      );
-    },
-  );
+    final settingsPainter = _painter(
+      tester,
+      find.byKey(const ValueKey('pattern-grid-canvas')),
+    );
+    expect(
+      tileCache.contains(_tileKey(themedPainter, replacementDocument)),
+      isFalse,
+    );
+    expect(
+      tileCache.contains(_tileKey(settingsPainter, replacementDocument)),
+      isTrue,
+    );
+  });
 }
 
 /// Builds a fixed-size application shell around a viewport document.

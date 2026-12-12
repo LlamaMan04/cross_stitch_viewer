@@ -81,7 +81,7 @@ OverviewRenderLevels resolveOverviewRenderLevels({
   throw StateError('Overview block resolution could not be resolved.');
 }
 
-/// Resolves renderer detail with hysteresis around 3.5 and twelve pixels.
+/// Resolves renderer detail with hysteresis around 4.5 and twelve pixels.
 RenderLod resolveRenderLod({required double cellSize, RenderLod? previous}) {
   assert(cellSize.isFinite && cellSize > 0);
   if (previous == null) {

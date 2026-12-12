@@ -130,6 +130,7 @@ void main() {
     final document = SamplePatternFixture.create();
     final cache = PatternTilePictureCache(maximumEstimatedBytes: 1);
     addTearDown(cache.dispose);
+    final pictures = _CountingPictures();
     final recorder = PatternStaticTileRecorder(
       document: document,
       cache: cache,
@@ -145,7 +146,7 @@ void main() {
         required coordinate,
         required recordedCellSize,
         required cells,
-      }) => _pictures(estimatedByteSize: 2),
+      }) => pictures,
     );
 
     final result = recorder.resolve(const PatternTileCoordinate(0, 0));
@@ -155,7 +156,25 @@ void main() {
     expect(result.pictures, isNotNull);
     result.release();
     result.release();
+    expect(pictures.disposeCalls, 1);
   });
+}
+
+/// Counts ownership releases for a rejected tile without native resources.
+class _CountingPictures extends PatternTilePictures {
+  /// Creates an entry too large for the test cache.
+  _CountingPictures()
+    : super(fillPicture: null, glyphPicture: null, estimatedByteSize: 2);
+
+  /// Number of disposal requests made by the owning resolution.
+  int disposeCalls = 0;
+
+  /// Records each ownership release before performing normal disposal.
+  @override
+  void dispose() {
+    disposeCalls++;
+    super.dispose();
+  }
 }
 
 /// Creates one small native fill picture for recorder ownership tests.

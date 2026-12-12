@@ -1,12 +1,45 @@
 import 'dart:collection';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'pattern_glyph_layout_cache.dart';
 
 /// A glyph and its already resolved foreground color.
 typedef PatternAtlasAppearance = ({String glyph, Color foreground});
+
+/// Identifies every input that determines an atlas, including omitted glyphs.
+class _AtlasKey {
+  /// Creates an immutable signature for one atlas request.
+  _AtlasKey(
+    this.fontBucket,
+    this.pixelRatio,
+    Iterable<PatternAtlasAppearance> appearances,
+  ) : appearances = Set.unmodifiable(appearances);
+
+  /// Quantized font size.
+  final int fontBucket;
+
+  /// Rasterization scale.
+  final double pixelRatio;
+
+  /// Complete requested appearances, including entries that could not fit.
+  final Set<PatternAtlasAppearance> appearances;
+
+  /// Compares requests independently of appearance iteration order.
+  @override
+  bool operator ==(Object other) =>
+      other is _AtlasKey &&
+      fontBucket == other.fontBucket &&
+      pixelRatio == other.pixelRatio &&
+      setEquals(appearances, other.appearances);
+
+  /// Hash consistent with order-independent appearance equality.
+  @override
+  int get hashCode =>
+      Object.hash(fontBucket, pixelRatio, Object.hashAllUnordered(appearances));
+}
 
 /// Location and layout measurements for a glyph in an atlas image.
 class PatternAtlasGlyph {
@@ -54,11 +87,10 @@ class PatternGlyphAtlasCache {
   final int maximumEntries;
 
   /// Scale variants ordered from least to most recently used.
-  final LinkedHashMap<({int fontBucket, double pixelRatio}), PatternGlyphAtlas>
-  _entries = LinkedHashMap();
+  final LinkedHashMap<_AtlasKey, PatternGlyphAtlas?> _entries = LinkedHashMap();
 
   /// Number of retained images, exposed for diagnostics and tests.
-  int get entryCount => _entries.length;
+  int get entryCount => _entries.values.whereType<PatternGlyphAtlas>().length;
 
   /// Returns or builds an atlas; oversized or failed builds use text fallback.
   PatternGlyphAtlas? atlasFor({
@@ -68,17 +100,16 @@ class PatternGlyphAtlasCache {
     required PatternGlyphLayoutCache layouts,
   }) {
     final ratio = pixelRatio.clamp(1.0, 4.0).toDouble();
-    final key = (fontBucket: fontBucket, pixelRatio: ratio);
-    final cached = _entries.remove(key);
-    if (cached != null) {
+    final key = _AtlasKey(fontBucket, ratio, appearances);
+    if (_entries.containsKey(key)) {
+      final cached = _entries.remove(key);
       _entries[key] = cached;
       return cached;
     }
-    final atlas = _build(fontBucket / 4, ratio, appearances, layouts);
-    if (atlas == null) return null;
+    final atlas = _build(fontBucket / 4, ratio, key.appearances, layouts);
     _entries[key] = atlas;
     while (_entries.length > maximumEntries) {
-      _entries.remove(_entries.keys.first)!.dispose();
+      _entries.remove(_entries.keys.first)?.dispose();
     }
     return atlas;
   }
@@ -154,7 +185,7 @@ class PatternGlyphAtlasCache {
   /// Releases all cached image handles after visual inputs change.
   void clear() {
     for (final atlas in _entries.values) {
-      atlas.dispose();
+      atlas?.dispose();
     }
     _entries.clear();
   }

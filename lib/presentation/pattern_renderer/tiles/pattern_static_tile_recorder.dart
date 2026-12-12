@@ -57,11 +57,16 @@ class PatternStaticTileResolution {
   /// Whether the completed picture exceeded the cache budget.
   final bool recordingRejected;
 
+  /// Guards ownership when callers release the same resolution more than once.
+  bool _released = false;
+
   /// Pictures available for replay, if this result was recorded or cached.
   PatternTilePictures? get pictures => lease?.pictures ?? temporaryPictures;
 
   /// Releases a cache lease or disposes temporary native pictures exactly once.
   void release() {
+    if (_released) return;
+    _released = true;
     lease?.release();
     temporaryPictures?.dispose();
   }

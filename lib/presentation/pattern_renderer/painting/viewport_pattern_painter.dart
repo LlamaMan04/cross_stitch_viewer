@@ -8,6 +8,7 @@ import '../../../domain/pattern_document.dart';
 import '../../../domain/pattern_grid.dart';
 import '../../../domain/progress_models.dart';
 import '../../../domain/value_objects.dart';
+import '../../canonical_color.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
@@ -108,19 +109,32 @@ class ViewportPatternPainter extends CustomPainter {
   PatternCamera get camera =>
       cameraController?.camera ?? _staticGeometry.camera;
 
-  /// Current document-clamped grid range that this painter may draw.
-  GridBounds get paintBounds {
-    final dynamicViewportSize = viewportSize;
-    if (cameraController == null || dynamicViewportSize == null) {
-      return _staticGeometry.visibleBounds;
+  /// Camera corresponding to the most recently computed dynamic bounds.
+  PatternCamera? _boundsCamera;
+
+  /// Paint and prefetch ranges shared until the immutable camera changes.
+  PatternViewportBounds? _cachedViewportBounds;
+
+  /// Calculates dynamic bounds once for each camera value used by this painter.
+  PatternViewportBounds? get _viewportBounds {
+    final size = viewportSize;
+    if (cameraController == null || size == null) return null;
+    final currentCamera = camera;
+    if (_cachedViewportBounds == null || _boundsCamera != currentCamera) {
+      _boundsCamera = currentCamera;
+      _cachedViewportBounds = PatternViewportBounds.calculate(
+        camera: currentCamera,
+        viewportSize: size,
+        dimensions: document.grid.dimensions,
+        prefetchTileDistance: prefetchTileDistance,
+      );
     }
-    return PatternViewportBounds.calculate(
-      camera: camera,
-      viewportSize: dynamicViewportSize,
-      dimensions: document.grid.dimensions,
-      prefetchTileDistance: prefetchTileDistance,
-    ).paintBounds;
+    return _cachedViewportBounds;
   }
+
+  /// Current document-clamped grid range that this painter may draw.
+  GridBounds get paintBounds =>
+      _viewportBounds?.paintBounds ?? _staticGeometry.visibleBounds;
 
   /// Current paint range retained for existing renderer consumers.
   GridBounds get visibleBounds => paintBounds;
@@ -167,6 +181,21 @@ class ViewportPatternPainter extends CustomPainter {
   /// Parsed symbol colors and fill paints shared across viewport painters.
   final PatternSymbolRenderCache symbolRenderCache;
 
+  /// Document glyph appearances shared by tile and direct painting.
+  late final Map<String, PatternAtlasAppearance> _glyphAppearances =
+      Map<String, PatternAtlasAppearance>.unmodifiable({
+        for (final symbol in document.symbols)
+          symbol.id: (
+            glyph: symbol.displayGlyph,
+            foreground:
+                _staticCellBackground(symbolRenderCache.metadataFor(symbol.id)!)
+                        .computeLuminance() >
+                    0.45
+                ? Colors.black87
+                : Colors.white,
+          ),
+      });
+
   /// Shared bounded cache of translation-invariant grid paths.
   final PatternGridGeometryCache? gridGeometryCache;
 
@@ -187,7 +216,7 @@ class ViewportPatternPainter extends CustomPainter {
   final Map<int, Set<PatternTileCoordinate>>? pendingOverviewCoordinates;
 
   /// Completed-cell color and opacity resolved once for this paint delegate.
-  late final Color _completedOverlayColor = _parseColor(
+  late final Color _completedOverlayColor = colorFromCanonicalRgb(
     settings.completedCellColor.colorHex,
   ).withValues(alpha: settings.completedCellOpacity);
 
@@ -196,7 +225,9 @@ class ViewportPatternPainter extends CustomPainter {
     ..color = _completedOverlayColor;
 
   /// Parsed grid color shared by every rule-class paint in this delegate.
-  late final Color _gridColor = _parseColor(settings.gridColor.colorHex);
+  late final Color _gridColor = colorFromCanonicalRgb(
+    settings.gridColor.colorHex,
+  );
 
   /// Paint reused for the path containing every visible minor grid rule.
   late final Paint _minorGridPaint = Paint()
@@ -316,7 +347,10 @@ class ViewportPatternPainter extends CustomPainter {
         : const <PatternTileCoordinate>{};
     final staticTileFrame = tilePictureCache == null
         ? null
-        : _prepareStaticTileFrame(excludedCoordinates: retainedCoordinates);
+        : _prepareStaticTileFrame(
+            recorder: recorder,
+            excludedCoordinates: retainedCoordinates,
+          );
     try {
       if (canReplayRetainedFrame) {
         reuse!.paintLayer(
@@ -352,7 +386,7 @@ class ViewportPatternPainter extends CustomPainter {
       if (settings.showGrid) _paintGrid(canvas);
       if (settings.showRegions) _paintRegions(canvas);
       _paintBackstitches(canvas);
-      _submitTilePrefetch();
+      _submitTilePrefetch(recorder);
       canvas.restore();
       if (recorder != null &&
           cameraController?.interactionState ==
@@ -374,33 +408,23 @@ class ViewportPatternPainter extends CustomPainter {
     return completionSelectionColor.withValues(alpha: overlayOpacity);
   }
 
-  /// Converts a validated domain `#RRGGBB` value into an opaque Flutter color.
-  Color _parseColor(String value) =>
-      Color(int.parse('FF${value.substring(1)}', radix: 16));
-
   /// Defers nearby static tile recordings until after this frame is complete.
-  void _submitTilePrefetch() {
+  void _submitTilePrefetch(PatternStaticTileRecorder? recorder) {
     final coordinator = tilePrefetchCoordinator;
     final cache = tilePictureCache;
     final controller = cameraController;
-    final size = viewportSize;
-    final recorder = createStaticTileRecorder();
+    final bounds = _viewportBounds;
     if (coordinator == null ||
         cache == null ||
         controller == null ||
-        size == null ||
+        bounds == null ||
         recorder == null) {
       return;
     }
     coordinator.submit(
       camera: camera,
       renderLod: renderLod,
-      bounds: PatternViewportBounds.calculate(
-        camera: camera,
-        viewportSize: size,
-        dimensions: document.grid.dimensions,
-        prefetchTileDistance: prefetchTileDistance,
-      ),
+      bounds: bounds,
       revision: controller.cameraRevision,
       recorder: recorder,
       requestRepaint: controller.requestRepaint,

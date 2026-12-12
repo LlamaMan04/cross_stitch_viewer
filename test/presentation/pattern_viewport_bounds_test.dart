@@ -7,35 +7,38 @@ import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_view
 
 /// Verifies distinct document-clamped paint and prefetch ranges.
 void main() {
-  test('expands prefetch bounds by one tile without expanding paint bounds', () {
-    const dimensions = PatternDimensions(100, 100);
-    const camera = PatternCamera(cellSize: 10, origin: Offset(-170, -170));
+  test(
+    'expands prefetch bounds by one tile without expanding paint bounds',
+    () {
+      const dimensions = PatternDimensions(100, 100);
+      const camera = PatternCamera(cellSize: 10, origin: Offset(-170, -170));
 
-    final bounds = PatternViewportBounds.calculate(
-      camera: camera,
-      viewportSize: const Size(100, 100),
-      dimensions: dimensions,
-    );
+      final bounds = PatternViewportBounds.calculate(
+        camera: camera,
+        viewportSize: const Size(100, 100),
+        dimensions: dimensions,
+      );
 
-    expect(
-      bounds.paintBounds,
-      const GridBounds(
-        startRow: 16,
-        endRow: 28,
-        startColumn: 16,
-        endColumn: 28,
-      ),
-    );
-    expect(
-      bounds.prefetchBounds,
-      const GridBounds(
-        startRow: 0,
-        endRow: 48,
-        startColumn: 0,
-        endColumn: 48,
-      ),
-    );
-  });
+      expect(
+        bounds.paintBounds,
+        const GridBounds(
+          startRow: 16,
+          endRow: 28,
+          startColumn: 16,
+          endColumn: 28,
+        ),
+      );
+      expect(
+        bounds.prefetchBounds,
+        const GridBounds(
+          startRow: 0,
+          endRow: 48,
+          startColumn: 0,
+          endColumn: 48,
+        ),
+      );
+    },
+  );
 
   test('clamps tile-aligned prefetch bounds at document edges', () {
     const dimensions = PatternDimensions(18, 18);

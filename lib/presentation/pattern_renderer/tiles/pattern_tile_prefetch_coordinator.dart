@@ -19,8 +19,13 @@ class PatternTilePrefetchCoordinator {
   }) : assert(maximumTilesPerFrame > 0),
        _scheduleFrame =
            scheduleFrame ??
-           ((callback) =>
-               WidgetsBinding.instance.addPostFrameCallback(callback));
+           ((callback) {
+             final binding = WidgetsBinding.instance;
+             binding.addPostFrameCallback(callback);
+             // A rejected tile does not request a repaint, but remaining work
+             // still needs a subsequent frame in which to drain.
+             binding.ensureVisualUpdate();
+           });
 
   /// Maximum number of display lists this coordinator can record per frame.
   final int maximumTilesPerFrame;
@@ -33,6 +38,12 @@ class PatternTilePrefetchCoordinator {
 
   /// Keys represented in [_requests], used to suppress duplicates.
   final Set<PatternTilePictureKey> _queuedKeys = <PatternTilePictureKey>{};
+
+  /// Keys already considered for this camera revision, including rejects.
+  ///
+  /// Remembering cache hits as well as recordings prevents an eviction from
+  /// starting an endless warm, repaint, and re-warm cycle under pressure.
+  final Set<PatternTilePictureKey> _consideredKeys = <PatternTilePictureKey>{};
 
   /// Most recent camera used to derive a panning direction.
   PatternCamera? _previousCamera;
@@ -55,19 +66,26 @@ class PatternTilePrefetchCoordinator {
     required PatternStaticTileRecorder recorder,
     required VoidCallback requestRepaint,
   }) {
+    assert(renderLod == recorder.renderLod);
     if (!recorder.cache.writesEnabled || !recorder.cache.reuseEnabled) return;
     if (revision != _revision) {
-      if (_requests.isNotEmpty) {
-        _requests.clear();
-        _queuedKeys.clear();
-      }
+      _requests.clear();
+      _queuedKeys.clear();
+      _consideredKeys.clear();
       _revision = revision;
     }
     final pan = _panDirection(camera);
     final candidates =
         _coordinatesFor(bounds.prefetchBounds).where((coordinate) {
           final key = recorder.keyFor(coordinate);
-          return !recorder.cache.contains(key) && !_queuedKeys.contains(key);
+          if (_consideredKeys.contains(key) || _queuedKeys.contains(key)) {
+            return false;
+          }
+          if (recorder.cache.contains(key)) {
+            _consideredKeys.add(key);
+            return false;
+          }
+          return true;
         }).toList()..sort((left, right) {
           final distance = _distanceToPaint(
             left,
@@ -108,6 +126,7 @@ class PatternTilePrefetchCoordinator {
   void invalidate() {
     _requests.clear();
     _queuedKeys.clear();
+    _consideredKeys.clear();
     _revision++;
   }
 
@@ -117,18 +136,26 @@ class PatternTilePrefetchCoordinator {
     _drainScheduled = true;
     _scheduleFrame((_) {
       _drainScheduled = false;
-      var recorded = 0;
+      var attempted = 0;
       var usefulWorkCompleted = false;
-      while (_requests.isNotEmpty && recorded < maximumTilesPerFrame) {
+      while (_requests.isNotEmpty && attempted < maximumTilesPerFrame) {
         final request = _requests.removeFirst();
         _queuedKeys.remove(request.key);
         if (request.revision != _revision) {
           continue;
         }
-        if (request.recorder.cache.contains(request.key)) continue;
+        if (request.recorder.cache.contains(request.key)) {
+          _consideredKeys.add(request.key);
+          continue;
+        }
+        // A suspended cache may become usable again at the same revision.
+        if (!request.recorder.cache.writesEnabled ||
+            !request.recorder.cache.reuseEnabled) {
+          continue;
+        }
+        _consideredKeys.add(request.key);
+        attempted++;
         if (request.recorder.warm(request.coordinate)) {
-          recorded++;
-
           usefulWorkCompleted = true;
           _lastCompletedRepaint = request.requestRepaint;
         }

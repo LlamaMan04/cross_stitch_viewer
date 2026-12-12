@@ -54,39 +54,20 @@ extension _ViewportPatternPainterCells on ViewportPatternPainter {
     Rect Function(StitchCell cell) rectForCell,
     double cellSize,
   ) {
-    final appearances = <String, ({String glyph, Color foreground})?>{};
     final fontSize = (cellSize * 0.58).clamp(12.0, 32.0);
     final bucket = PatternScaleBucket.quantize(fontSize);
     // Build one image from the document appearances so tiles share a texture.
     final atlas = glyphAtlasCache?.atlasFor(
       fontBucket: bucket,
       pixelRatio: devicePixelRatio,
-      appearances: document.symbols.map((symbol) {
-        final metadata = symbolRenderCache.metadataFor(symbol.id)!;
-        return (
-          glyph: symbol.displayGlyph,
-          foreground: _staticCellBackground(metadata).computeLuminance() > 0.45
-              ? Colors.black87
-              : Colors.white,
-        );
-      }),
+      appearances: _glyphAppearances.values,
       layouts: glyphLayoutCache,
     );
     final transforms = <RSTransform>[];
     final sources = <Rect>[];
     var count = 0;
     for (final cell in cells) {
-      final appearance = appearances.putIfAbsent(cell.symbolId, () {
-        final metadata = symbolRenderCache.metadataFor(cell.symbolId);
-        if (metadata == null) return null;
-        final background = _staticCellBackground(metadata);
-        return (
-          glyph: metadata.symbol.displayGlyph,
-          foreground: background.computeLuminance() > 0.45
-              ? Colors.black87
-              : Colors.white,
-        );
-      });
+      final appearance = _glyphAppearances[cell.symbolId];
       if (appearance == null) continue;
       final rect = rectForCell(cell);
       final atlasGlyph = atlas?.glyphs[appearance];

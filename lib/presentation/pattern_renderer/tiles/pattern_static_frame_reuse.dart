@@ -91,9 +91,8 @@ class PatternStaticFrameReuse {
       final pictures = entry.value.lease.pictures;
       final picture = pictureFor(pictures);
       if (picture == null) continue;
-      // Place the settled picture using the active camera's pan delta.
-      final origin =
-          retainedCamera.origin + (camera.origin - retainedCamera.origin);
+      // Place the settled picture at the active camera origin.
+      final origin = camera.origin;
       canvas.save();
       canvas.translate(
         origin.dx + entry.key.column * PatternGrid.tileSize * camera.cellSize,

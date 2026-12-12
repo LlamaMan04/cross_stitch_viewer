@@ -4,6 +4,7 @@ import '../../../domain/pattern_backstitch.dart';
 import '../../../domain/pattern_definitions.dart';
 import '../../../domain/pattern_grid.dart';
 import '../../../domain/pattern_document.dart';
+import '../../canonical_color.dart';
 
 /// Immutable presentation metadata derived once from a pattern symbol.
 class PatternSymbolRenderMetadata {
@@ -32,7 +33,7 @@ class BackstitchRenderMetadata {
     required this.definition,
     required ThreadDefinition thread,
   }) : threadId = thread.id,
-       threadColor = PatternSymbolRenderCache._parseColor(thread.color),
+       threadColor = colorFromCanonicalRgb(thread.color),
        bounds = Rect.fromLTRB(
          segment.start.column < segment.end.column
              ? segment.start.column
@@ -81,7 +82,9 @@ class PatternSymbolRenderCache {
           symbol.id: PatternSymbolRenderMetadata(
             symbol: symbol,
             threadId: symbol.threadId,
-            threadColor: _parseColor(document.threadForSymbol(symbol)!.color),
+            threadColor: colorFromCanonicalRgb(
+              document.threadForSymbol(symbol)!.color,
+            ),
           ),
       }),
       _backstitches = List.unmodifiable(
@@ -200,8 +203,4 @@ class PatternSymbolRenderCache {
       (blue / colorCellCount).round(),
     );
   }
-
-  /// Converts a validated canonical RGB value into an opaque color.
-  static Color _parseColor(String value) =>
-      Color(int.parse('FF${value.substring(1)}', radix: 16));
 }

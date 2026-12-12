@@ -68,6 +68,15 @@ class _PatternViewportInteraction {
   /// Release position of the most recent unmodified tap or click.
   Offset? _lastTapPosition;
 
+  /// Device type associated with the recognized tap.
+  PointerDeviceKind? _lastTapKind;
+
+  /// Active pointers used to disqualify multi-pointer tap candidates.
+  final Set<int> _activePointers = <int>{};
+
+  /// Down event retained while a pointer remains eligible as a tap.
+  PointerDownEvent? _tapCandidate;
+
   /// Converts a tap into a backstitch or populated cell selection.
   void _handleTapUp(TapUpDetails details) {
     if (_suppressNextTap) {
@@ -168,11 +177,21 @@ class _PatternViewportInteraction {
 
   /// Begins an additive drag for a modifier or nearby second tap/click.
   void _handlePointerDown(PointerDownEvent event) {
+    _activePointers.add(event.pointer);
+    if (_activePointers.length > 1) {
+      _tapCandidate = null;
+      _clearLastTap();
+      if (_selectionDragPointer != null) _endSelectionDrag();
+      return;
+    }
+    // A previous cancelled drag must not suppress a later unrelated tap.
+    _suppressNextTap = false;
     if (widget.interactionMode != PatternInteractionMode.editCompletion) {
       return;
     }
     if (_isSelectionModifierPressed) {
-      _suppressNextTap = true;
+      _tapCandidate = null;
+      _clearLastTap();
       _beginSelectionDrag(event.pointer, event.localPosition);
       return;
     }
@@ -181,14 +200,20 @@ class _PatternViewportInteraction {
       final lastTapPosition = _lastTapPosition;
       final isTimelySecondTap =
           lastTapTime != null &&
+          event.timeStamp >= lastTapTime &&
           event.timeStamp - lastTapTime <= const Duration(milliseconds: 300);
       final isNearbySecondTap =
           lastTapPosition != null &&
           (event.localPosition - lastTapPosition).distance <= 48;
-      if (isTimelySecondTap && isNearbySecondTap) {
-        _lastTapTime = null;
-        _lastTapPosition = null;
+      if (isTimelySecondTap &&
+          isNearbySecondTap &&
+          event.kind == _lastTapKind) {
+        _clearLastTap();
+        _tapCandidate = null;
         _beginSelectionDrag(event.pointer, event.localPosition);
+      } else {
+        _clearLastTap();
+        _tapCandidate = event;
       }
     }
   }
@@ -205,6 +230,7 @@ class _PatternViewportInteraction {
   /// Starts one additive drag and reports its initial populated cell.
   void _beginSelectionDrag(int pointer, Offset localPosition) {
     widget.onInteraction?.call();
+    _suppressNextTap = true;
     _selectionDragPointer = pointer;
     _selectionDragCoordinates.clear();
     _selectionDragLastPosition = localPosition;
@@ -214,6 +240,12 @@ class _PatternViewportInteraction {
 
   /// Adds newly crossed populated cells while the selection pointer moves.
   void _handlePointerMove(PointerMoveEvent event) {
+    final candidate = _tapCandidate;
+    if (candidate != null &&
+        candidate.pointer == event.pointer &&
+        (event.localPosition - candidate.localPosition).distance > kTouchSlop) {
+      _tapCandidate = null;
+    }
     if (event.pointer != _selectionDragPointer) return;
     final previousPosition = _selectionDragLastPosition;
     final camera = _cameraController?.camera;
@@ -234,20 +266,53 @@ class _PatternViewportInteraction {
 
   /// Ends the active additive drag after its pointer is released.
   void _handlePointerUp(PointerUpEvent event) {
+    _activePointers.remove(event.pointer);
     final endedSelectionDrag = event.pointer == _selectionDragPointer;
     if (endedSelectionDrag) _endSelectionDrag();
+    final candidate = _tapCandidate;
     if (!endedSelectionDrag &&
-        widget.interactionMode == PatternInteractionMode.editCompletion) {
+        candidate != null &&
+        candidate.pointer == event.pointer &&
+        event.timeStamp >= candidate.timeStamp &&
+        event.timeStamp - candidate.timeStamp <=
+            const Duration(milliseconds: 300) &&
+        (event.localPosition - candidate.localPosition).distance <=
+            kTouchSlop) {
       _lastTapTime = event.timeStamp;
       _lastTapPosition = event.localPosition;
+      _lastTapKind = event.kind;
     }
+    _tapCandidate = null;
   }
 
   /// Ends the active additive drag after its pointer is cancelled.
   void _handlePointerCancel(PointerCancelEvent event) {
+    _activePointers.remove(event.pointer);
     if (event.pointer == _selectionDragPointer) _endSelectionDrag();
+    _tapCandidate = null;
+    _suppressNextTap = false;
+    _clearLastTap();
+  }
+
+  /// Clears the recognized tap used to initiate a second-click drag.
+  void _clearLastTap() {
     _lastTapTime = null;
     _lastTapPosition = null;
+    _lastTapKind = null;
+  }
+
+  /// Discards transient input and pending wheel work before replacing a document.
+  void _resetForDocumentChange() {
+    _wheelInteractionTimer?.cancel();
+    _wheelInteractionTimer = null;
+    _gestureStartCamera = null;
+    _endSelectionDrag();
+    _activePointers.clear();
+    _tapCandidate = null;
+    _suppressNextTap = false;
+    _clearLastTap();
+    _renderState._tilePictureCache.resumeWrites();
+    _renderState._tilePictureCache.resumeReuse();
   }
 
   /// Clears transient state belonging to an additive drag.
@@ -286,7 +351,6 @@ class _PatternViewportInteraction {
   void _handleScaleStart(ScaleStartDetails details) {
     widget.onInteraction?.call();
     if (_selectionDragPointer != null) {
-      _suppressNextTap = false;
       _gestureStartCamera = null;
       return;
     }

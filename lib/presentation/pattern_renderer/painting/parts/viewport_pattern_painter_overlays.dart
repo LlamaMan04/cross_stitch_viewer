@@ -11,7 +11,7 @@ extension _ViewportPatternPainterOverlays on ViewportPatternPainter {
 
   /// Paints beneath selected lines so their normal thread color stays visible.
   Paint _backstitchSelectionPaint() => Paint()
-    ..color = _parseColor(settings.selectionHighlightColor.colorHex)
+    ..color = colorFromCanonicalRgb(settings.selectionHighlightColor.colorHex)
     ..style = PaintingStyle.stroke
     ..strokeWidth = backstitchStrokeWidth + 4
     ..strokeCap = StrokeCap.round
@@ -79,7 +79,7 @@ extension _ViewportPatternPainterOverlays on ViewportPatternPainter {
     if (!selection.hasSelection || renderLod == RenderLod.overview) {
       return;
     }
-    final highlightColor = _parseColor(
+    final highlightColor = colorFromCanonicalRgb(
       settings.selectionHighlightColor.colorHex,
     );
     final fillPaint = Paint()..color = highlightColor.withValues(alpha: 0.22);

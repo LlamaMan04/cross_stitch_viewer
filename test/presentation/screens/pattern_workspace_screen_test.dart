@@ -124,13 +124,22 @@ void main() {
         find.byKey(const ValueKey('cell-color-opacity-setting')),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('show-grid-setting')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('selection-highlight-color-setting')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('selection-highlight-color-setting')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Teal').last);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('renderer-settings-panel')),
+        const Offset(0, 300),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('show-grid-setting')));
       await tester.pumpAndSettle();
       await tester.drag(
         find.byKey(const ValueKey('renderer-settings-panel')),

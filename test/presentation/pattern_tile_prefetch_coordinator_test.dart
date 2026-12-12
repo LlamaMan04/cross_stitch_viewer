@@ -82,13 +82,109 @@ void main() {
     callbacks.removeAt(0)(Duration.zero);
     expect(recordings, lessThanOrEqualTo(coordinator.maximumTilesPerFrame));
   });
+
+  test('settles under cache pressure despite repaint submissions', () {
+    final callbacks = <FrameCallback>[];
+    final cache = PatternTilePictureCache(maximumEstimatedBytes: 1);
+    addTearDown(cache.dispose);
+    final coordinator = PatternTilePrefetchCoordinator(
+      maximumTilesPerFrame: 1,
+      scheduleFrame: callbacks.add,
+    );
+    addTearDown(coordinator.dispose);
+    var recordings = 0;
+    var repaints = 0;
+    final recorder = _recorder(cache, () => recordings++);
+    late VoidCallback submit;
+    submit = () => coordinator.submit(
+      camera: _camera(),
+      renderLod: RenderLod.detail,
+      bounds: _bounds(),
+      revision: 1,
+      recorder: recorder,
+      requestRepaint: () {
+        repaints++;
+        submit();
+      },
+    );
+
+    submit();
+    // The four-tile working set cannot fit in the one-tile cache.
+    for (var frame = 0; callbacks.isNotEmpty && frame < 10; frame++) {
+      callbacks.removeAt(0)(Duration.zero);
+    }
+    expect(callbacks, isEmpty);
+    expect(coordinator.queuedRequestCount, 0);
+    expect(recordings, 4);
+    expect(repaints, 4);
+    submit();
+    expect(callbacks, isEmpty);
+  });
+
+  test('bounds rejected recordings per frame and does not retry them', () {
+    final callbacks = <FrameCallback>[];
+    final cache = PatternTilePictureCache(maximumEstimatedBytes: 1);
+    addTearDown(cache.dispose);
+    final coordinator = PatternTilePrefetchCoordinator(
+      maximumTilesPerFrame: 1,
+      scheduleFrame: callbacks.add,
+    );
+    addTearDown(coordinator.dispose);
+    var recordings = 0;
+    final recorder = _recorder(cache, () => recordings++, byteSize: 2);
+    void submit(int revision) => coordinator.submit(
+      camera: _camera(),
+      renderLod: RenderLod.detail,
+      bounds: _bounds(),
+      revision: revision,
+      recorder: recorder,
+      requestRepaint: () {},
+    );
+
+    submit(1);
+    callbacks.removeAt(0)(Duration.zero);
+    expect(recordings, 1);
+    while (callbacks.isNotEmpty) {
+      callbacks.removeAt(0)(Duration.zero);
+    }
+    expect(recordings, 4);
+    submit(1);
+    expect(callbacks, isEmpty);
+    submit(2);
+    expect(callbacks, hasLength(1));
+  });
+
+  test('disposal cancels work already scheduled for a later frame', () {
+    final callbacks = <FrameCallback>[];
+    final cache = PatternTilePictureCache();
+    addTearDown(cache.dispose);
+    final coordinator = PatternTilePrefetchCoordinator(
+      scheduleFrame: callbacks.add,
+    );
+    var recordings = 0;
+    var repaints = 0;
+    coordinator.submit(
+      camera: _camera(),
+      renderLod: RenderLod.detail,
+      bounds: _bounds(),
+      revision: 1,
+      recorder: _recorder(cache, () => recordings++),
+      requestRepaint: () => repaints++,
+    );
+    coordinator.dispose();
+    callbacks.removeAt(0)(Duration.zero);
+    expect(recordings, 0);
+    expect(repaints, 0);
+    expect(callbacks, isEmpty);
+  });
 }
 
 /// Builds a shared-recorder equivalent with inexpensive native test pictures.
 PatternStaticTileRecorder _recorder(
   PatternTilePictureCache cache,
-  VoidCallback onRecord,
-) {
+  VoidCallback onRecord, {
+  int byteSize = 1,
+}) {
   final document = LargeSamplePatternFixture.create();
   return PatternStaticTileRecorder(
     document: document,
@@ -113,7 +209,7 @@ PatternStaticTileRecorder _recorder(
             fillPicture: pictureRecorder.endRecording(),
             glyphPicture: null,
 
-            estimatedByteSize: 1,
+            estimatedByteSize: byteSize,
           );
         },
   );

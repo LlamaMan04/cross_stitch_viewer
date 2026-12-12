@@ -47,19 +47,22 @@ class PatternViewportBounds {
     final tileSize = PatternGrid.tileSize;
     final tileRows = (dimensions.rows + tileSize - 1) ~/ tileSize;
     final tileColumns = (dimensions.columns + tileSize - 1) ~/ tileSize;
-    final firstTileRow = (paintBounds.startRow ~/ tileSize -
-            prefetchTileDistance)
-        .clamp(0, tileRows);
+    final firstTileRow =
+        (paintBounds.startRow ~/ tileSize - prefetchTileDistance).clamp(
+          0,
+          tileRows,
+        );
     final endTileRow =
         (((paintBounds.endRow - 1) ~/ tileSize) + 1 + prefetchTileDistance)
             .clamp(firstTileRow, tileRows);
-    final firstTileColumn = (paintBounds.startColumn ~/ tileSize -
-            prefetchTileDistance)
-        .clamp(0, tileColumns);
-    final endTileColumn = (((paintBounds.endColumn - 1) ~/ tileSize) +
-            1 +
-            prefetchTileDistance)
-        .clamp(firstTileColumn, tileColumns);
+    final firstTileColumn =
+        (paintBounds.startColumn ~/ tileSize - prefetchTileDistance).clamp(
+          0,
+          tileColumns,
+        );
+    final endTileColumn =
+        (((paintBounds.endColumn - 1) ~/ tileSize) + 1 + prefetchTileDistance)
+            .clamp(firstTileColumn, tileColumns);
     return PatternViewportBounds(
       paintBounds: paintBounds,
       prefetchBounds: GridBounds(

@@ -2,6 +2,8 @@
 
 Static review of the renderer and its domain queries, interaction paths, caches, and relevant tests. Paths and line numbers below refer to the implementation reviewed. No application code was changed, and no tests, device profiling, or visual checks were run for this review. Performance concerns describe possible costs, not measured bottlenecks.
 
+> Implementation update: completion snapshots now drive repaint comparisons; prefetch remembers work considered within a camera revision and bounds recording attempts; gesture handling tracks tap candidates with movement and duration limits and resets transient state; atlas keys include appearances and cache failed requests; tile resolutions release idempotently. The painter reuses its recorder and camera-derived bounds, glyph appearances are computed once per painter, and canonical color parsing is shared. Regression tests were added for these paths and native-picture lifetimes. The findings below document the original review; line numbers and descriptions of corrected behavior may have changed. Device profiling, visual and accessibility evaluation, and any larger architectural or incremental-index changes remain follow-up work.
+
 ## Architecture and assessment
 
 `PatternRenderView` embeds `PatternViewport`; the viewport owns a camera controller, interaction handling, and renderer resources. `ViewportPatternPainter` draws the background, overview or static cell layers, progress and selection overlays, glyphs, grid, regions, and backstitches. Source-grid queries, picture tiles, glyph atlases and layouts, grid paths, retained pictures, and post-frame prefetch support this pipeline. User progress remains separate from the source document.
