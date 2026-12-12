@@ -134,7 +134,7 @@ void main() {
     picture.dispose();
 
     expect(fixture.grid.queryCount, 0);
-    expect(fixture.grid.tileSummaryQueryCount, greaterThanOrEqualTo(2));
+    expect(fixture.grid.tileSummaryQueryCount, 1);
   });
 
   test('paints dense overview density and accent layers', () {

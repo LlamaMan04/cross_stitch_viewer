@@ -6,34 +6,40 @@ import 'package:flutter/material.dart';
 import '../../../domain/pattern_grid.dart';
 import 'pattern_symbol_render_cache.dart';
 
-/// Retains bounded, pattern-space density meshes and immutable summary colors.
+/// A raster tile and its populated summaries shared by density and accents.
+class OverviewTile {
+  /// Creates a cached tile.
+  OverviewTile(this.image, this.summaries);
+
+  /// Rasterized summary colors.
+  final ui.Image image;
+
+  /// Populated blocks in this tile.
+  final List<PatternTileSummary> summaries;
+}
+
+/// Owns a bounded cache of overview images.
 class PatternOverviewDensityCache {
-  /// Number of summary blocks per side of a reusable mesh.
+  /// Number of summary blocks along a tile edge.
   static const int chunkSize = 16;
 
-  /// Maximum number of retained meshes and summary colors, respectively.
-  static const int _meshLimit = 512;
-  static const int _colorLimit = 32768;
+  /// Cached images ordered by use.
+  final _tiles = <(int, int, int, bool, double, int), OverviewTile>{};
 
-  /// Recently used meshes, including empty chunks.
-  final _meshes = <(int, int, int, bool, double, double, int), ui.Vertices?>{};
-
-  /// Recently used weighted colors, including summaries without known colors.
-  final _colors = <PatternTileSummary, Color?>{};
-
-  /// Inputs that define the identity of cached summaries and their palette.
+  /// Identity of the source grid.
   PatternGrid? _grid;
+
+  /// Identity of the palette.
   PatternSymbolRenderCache? _symbols;
 
-  /// Gets or builds a chunk in grid coordinates, independent of camera origin.
-  ui.Vertices? meshFor({
+  /// Returns the cached raster tile, creating it from summaries on a miss.
+  OverviewTile tileFor({
     required PatternGrid grid,
     required PatternSymbolRenderCache symbols,
     required int blockSize,
     required int chunkRow,
     required int chunkColumn,
     required bool showCellColor,
-    required double opacity,
     required double cellColorOpacity,
     required Color gridColor,
   }) {
@@ -47,14 +53,13 @@ class PatternOverviewDensityCache {
       chunkRow,
       chunkColumn,
       showCellColor,
-      opacity,
       cellColorOpacity,
       gridColor.toARGB32(),
     );
-    if (_meshes.containsKey(key)) {
-      final mesh = _meshes.remove(key);
-      _meshes[key] = mesh;
-      return mesh;
+    final cached = _tiles.remove(key);
+    if (cached != null) {
+      _tiles[key] = cached;
+      return cached;
     }
     final startRow = chunkRow * chunkSize * blockSize;
     final startColumn = chunkColumn * chunkSize * blockSize;
@@ -67,74 +72,54 @@ class PatternOverviewDensityCache {
         grid.dimensions.columns,
       ),
     );
-    final positions = <Offset>[];
-    final colors = <Color>[];
-    for (final summary in grid.overviewSummariesIntersecting(
-      bounds,
-      blockSize,
-    )) {
+    final summaries = List<PatternTileSummary>.unmodifiable(
+      grid.overviewSummariesIntersecting(bounds, blockSize),
+    );
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    for (final summary in summaries) {
       final row = summary.coordinate.row * blockSize;
       final column = summary.coordinate.column * blockSize;
       final rows = math.min(blockSize, grid.dimensions.rows - row);
       final columns = math.min(blockSize, grid.dimensions.columns - column);
       final density = summary.populatedCellCount / (rows * columns);
-      final average = showCellColor ? _averageFor(summary, symbols) : null;
+      final average = showCellColor
+          ? symbols.weightedAverageColorFor(summary.symbolCounts)
+          : null;
       final color = average != null
-          ? average.withValues(alpha: opacity * cellColorOpacity * density)
-          : gridColor.withValues(alpha: 0.18 * opacity * density);
-      final rect = Rect.fromLTWH(
-        column.toDouble(),
-        row.toDouble(),
-        columns.toDouble(),
-        rows.toDouble(),
+          ? average.withValues(alpha: cellColorOpacity * density)
+          : gridColor.withValues(alpha: 0.18 * density);
+      canvas.drawRect(
+        Rect.fromLTWH(
+          (column - startColumn) / blockSize,
+          (row - startRow) / blockSize,
+          columns / blockSize,
+          rows / blockSize,
+        ),
+        Paint()..color = color,
       );
-      positions.addAll([
-        rect.topLeft,
-        rect.topRight,
-        rect.bottomRight,
-        rect.topLeft,
-        rect.bottomRight,
-        rect.bottomLeft,
-      ]);
-      colors.addAll(List<Color>.filled(6, color));
     }
-    final mesh = positions.isEmpty
-        ? null
-        : ui.Vertices(ui.VertexMode.triangles, positions, colors: colors);
-    _meshes[key] = mesh;
-    if (_meshes.length > _meshLimit) {
-      _meshes.remove(_meshes.keys.first)?.dispose();
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(chunkSize, chunkSize);
+    picture.dispose();
+    final tile = OverviewTile(image, summaries);
+    _tiles[key] = tile;
+    if (_tiles.length > 512) {
+      _tiles.remove(_tiles.keys.first)!.image.dispose();
     }
-    return mesh;
+    return tile;
   }
 
-  /// Resolves each immutable summary color at most once while it is retained.
-  Color? _averageFor(
-    PatternTileSummary summary,
-    PatternSymbolRenderCache symbols,
-  ) {
-    if (_colors.containsKey(summary)) {
-      final color = _colors.remove(summary);
-      _colors[summary] = color;
-      return color;
-    }
-    final color = symbols.weightedAverageColorFor(summary.symbolCounts);
-    _colors[summary] = color;
-    if (_colors.length > _colorLimit) _colors.remove(_colors.keys.first);
-    return color;
-  }
-
-  /// Releases native meshes and drops document-specific cached data.
+  /// Releases cached images.
   void clear() {
-    for (final mesh in _meshes.values) {
-      mesh?.dispose();
+    for (final tile in _tiles.values) {
+      tile.image.dispose();
     }
-    _meshes.clear();
-    _colors.clear();
+    _tiles.clear();
     _grid = null;
     _symbols = null;
   }
 
-  /// Releases resources when the owning viewport is removed.
+  /// Releases resources.
   void dispose() => clear();
 }

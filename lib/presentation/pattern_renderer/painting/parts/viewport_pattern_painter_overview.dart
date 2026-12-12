@@ -4,58 +4,19 @@ part of '../viewport_pattern_painter.dart';
 extension _ViewportPatternPainterOverview on ViewportPatternPainter {
   /// Paints density plus dynamic tile accents without enumerating tile cells.
   void _paintOverviewTiles(Canvas canvas) {
-    final levels = resolveOverviewRenderLevels(cellSize: camera.cellSize);
-    final fineSummaries = List<PatternTileSummary>.unmodifiable(
-      document.grid.overviewSummariesIntersecting(
-        visibleBounds,
-        levels.fineBlockSize,
-      ),
-    );
-    final coarseSummaries = levels.blendsLevels
-        ? List<PatternTileSummary>.unmodifiable(
-            document.grid.overviewSummariesIntersecting(
-              visibleBounds,
-              levels.coarseBlockSize,
-            ),
-          )
-        : fineSummaries;
-    _paintOverviewDensityLayer(
-      canvas,
-      levels.fineBlockSize,
-      1 - levels.coarseWeight,
-    );
-    if (levels.blendsLevels) {
-      _paintOverviewDensityLayer(
-        canvas,
-        levels.coarseBlockSize,
-        levels.coarseWeight,
-      );
-    }
-    _paintOverviewAccents(
-      canvas,
-      fineSummaries,
-      levels.fineBlockSize,
-      1 - levels.coarseWeight,
-    );
-    if (levels.blendsLevels) {
-      _paintOverviewAccents(
-        canvas,
-        coarseSummaries,
-        levels.coarseBlockSize,
-        levels.coarseWeight,
-      );
-    }
+    final blockSize = resolveOverviewBlockSize(cellSize: camera.cellSize);
+    final summaries = _paintOverviewDensityLayer(canvas, blockSize);
+    _paintOverviewAccents(canvas, summaries, blockSize, 1);
   }
 
   /// Paints one summary resolution with the supplied cross-fade [opacity].
-  void _paintOverviewDensityLayer(
+  List<PatternTileSummary> _paintOverviewDensityLayer(
     Canvas canvas,
     int blockSize,
-    double opacity,
   ) {
-    if (opacity <= 0) return;
+    final summaries = <PatternTileSummary>[];
     final bounds = visibleBounds;
-    if (bounds.isEmpty) return;
+    if (bounds.isEmpty) return summaries;
     final chunkExtent = blockSize * PatternOverviewDensityCache.chunkSize;
     canvas.save();
     canvas.translate(camera.origin.dx, camera.origin.dy);
@@ -79,27 +40,46 @@ extension _ViewportPatternPainterOverview on ViewportPatternPainter {
         column <= (bounds.endColumn - 1) ~/ chunkExtent;
         column++
       ) {
-        final mesh = overviewDensityCache.meshFor(
+        final tile = overviewDensityCache.tileFor(
           grid: document.grid,
           symbols: symbolRenderCache,
           blockSize: blockSize,
           chunkRow: row,
           chunkColumn: column,
           showCellColor: settings.showCellColor,
-          opacity: opacity,
           cellColorOpacity: settings.cellColorOpacity,
           gridColor: _gridColor,
         );
-        if (mesh != null) {
-          canvas.drawVertices(
-            mesh,
-            ui.BlendMode.srcOver,
-            _overviewDensityPaint,
-          );
-        }
+        summaries.addAll(
+          tile.summaries.where((summary) {
+            final r = summary.coordinate.row * blockSize;
+            final c = summary.coordinate.column * blockSize;
+            return r < bounds.endRow &&
+                r + blockSize > bounds.startRow &&
+                c < bounds.endColumn &&
+                c + blockSize > bounds.startColumn;
+          }),
+        );
+        canvas.drawImageRect(
+          tile.image,
+          Rect.fromLTWH(
+            0,
+            0,
+            PatternOverviewDensityCache.chunkSize.toDouble(),
+            PatternOverviewDensityCache.chunkSize.toDouble(),
+          ),
+          Rect.fromLTWH(
+            (column * chunkExtent).toDouble(),
+            (row * chunkExtent).toDouble(),
+            chunkExtent.toDouble(),
+            chunkExtent.toDouble(),
+          ),
+          _overviewDensityPaint,
+        );
       }
     }
     canvas.restore();
+    return summaries;
   }
 
   /// Paints dynamic completion and pending-selection accents at one summary level.

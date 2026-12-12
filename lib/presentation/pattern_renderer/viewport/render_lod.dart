@@ -14,71 +14,17 @@ enum RenderLod {
   detail,
 }
 
-/// Two adjacent summary resolutions and their continuous blend weight.
-class OverviewRenderLevels {
-  /// Creates a resolution blend from a finer level toward a coarser level.
-  const OverviewRenderLevels({
-    required this.fineBlockSize,
-    required this.coarseBlockSize,
-    required this.coarseWeight,
-  });
-
-  /// Cell width of the finer overview summary blocks.
-  final int fineBlockSize;
-
-  /// Cell width of the coarser overview summary blocks.
-  final int coarseBlockSize;
-
-  /// Opacity assigned to the coarser level, between zero and one.
-  final double coarseWeight;
-
-  /// Whether a second summary resolution contributes to this frame.
-  bool get blendsLevels => fineBlockSize != coarseBlockSize && coarseWeight > 0;
-}
-
-/// Selects summary sizes that stay near [targetBlockPixels] on screen.
-OverviewRenderLevels resolveOverviewRenderLevels({
-  required double cellSize,
-  double targetBlockPixels = 6,
-}) {
+/// Selects the closest overview block size in projected screen space.
+int resolveOverviewBlockSize({required double cellSize}) {
   assert(cellSize.isFinite && cellSize > 0);
-  assert(targetBlockPixels.isFinite && targetBlockPixels > 0);
   final sizes = PatternGrid.overviewBlockSizes;
-  final desiredBlockSize = targetBlockPixels / cellSize;
-  if (desiredBlockSize <= sizes.first) {
-    return OverviewRenderLevels(
-      fineBlockSize: sizes.first,
-      coarseBlockSize: sizes.first,
-      coarseWeight: 0,
-    );
-  }
-  if (desiredBlockSize >= sizes.last) {
-    return OverviewRenderLevels(
-      fineBlockSize: sizes.last,
-      coarseBlockSize: sizes.last,
-      coarseWeight: 0,
-    );
-  }
+  final desired = 6 / cellSize;
   for (var index = 0; index < sizes.length - 1; index++) {
-    final fineSize = sizes[index];
-    final coarseSize = sizes[index + 1];
-    if (desiredBlockSize > coarseSize) continue;
-    final coarseWeight =
-        math.log(desiredBlockSize / fineSize) / math.log(coarseSize / fineSize);
-    if (coarseWeight >= 1) {
-      return OverviewRenderLevels(
-        fineBlockSize: coarseSize,
-        coarseBlockSize: coarseSize,
-        coarseWeight: 0,
-      );
+    if (desired < math.sqrt(sizes[index] * sizes[index + 1])) {
+      return sizes[index];
     }
-    return OverviewRenderLevels(
-      fineBlockSize: fineSize,
-      coarseBlockSize: coarseSize,
-      coarseWeight: coarseWeight.clamp(0, 1),
-    );
   }
-  throw StateError('Overview block resolution could not be resolved.');
+  return sizes.last;
 }
 
 /// Resolves renderer detail with hysteresis around 5.5 and twelve pixels.

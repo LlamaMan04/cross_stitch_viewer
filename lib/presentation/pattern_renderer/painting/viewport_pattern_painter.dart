@@ -256,7 +256,7 @@ class ViewportPatternPainter extends CustomPainter {
     ..color = _gridColor
     ..style = PaintingStyle.stroke;
 
-  /// Opaque paint used with per-vertex colors for overview density batches.
+  /// Paint that applies overview cross-fade opacity to cached vertex colors.
   late final Paint _overviewDensityPaint = Paint()..color = Colors.white;
 
   /// Bounds associated with the current cached visible-cell snapshot.
