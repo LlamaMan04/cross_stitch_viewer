@@ -14,7 +14,6 @@ import 'completed_cell_tile_index.dart';
 import 'selected_symbol_tile_index.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
-import '../cache/pattern_glyph_picture_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
 import '../cache/pattern_symbol_render_cache.dart';
 import '../cache/pattern_tile_picture_cache.dart';
@@ -266,7 +265,6 @@ class _PatternViewportState extends State<PatternViewport> {
                         regionColor: colors.primary,
                         completionSelectionColor: colors.primary,
                         glyphLayoutCache: _renderState._glyphLayoutCache,
-                        glyphPictureCache: _renderState._glyphPictureCache,
                         glyphAtlasCache: _renderState._glyphAtlasCache,
                         devicePixelRatio: MediaQuery.devicePixelRatioOf(
                           context,

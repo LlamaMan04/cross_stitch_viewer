@@ -12,7 +12,6 @@ import 'package:stitch_scope/domain/value_objects.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_camera.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_atlas_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_layout_cache.dart';
-import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_picture_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_render_selection.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_symbol_render_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/tiles/pattern_tile_prefetch_coordinator.dart';
@@ -373,108 +372,25 @@ void main() {
     expect(tilePictureCache.entryCount, 1);
   });
 
-  test('replays glyph pictures for direct detail tile misses', () {
-    final fixture = _createCountingDocument();
-    final glyphLayoutCache = PatternGlyphLayoutCache();
-    final glyphPictureCache = PatternGlyphPictureCache();
-    final tilePictureCache = PatternTilePictureCache()..suspendWrites();
-    addTearDown(glyphLayoutCache.dispose);
-    addTearDown(glyphPictureCache.dispose);
-    addTearDown(tilePictureCache.dispose);
-
-    _paintCachedFixture(
-      fixture: fixture,
-      glyphLayoutCache: glyphLayoutCache,
-      glyphPictureCache: glyphPictureCache,
-      tilePictureCache: tilePictureCache,
-      camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
-      renderLod: RenderLod.detail,
-    );
-
-    _paintCachedFixture(
-      fixture: fixture,
-      glyphLayoutCache: glyphLayoutCache,
-      glyphPictureCache: glyphPictureCache,
-      tilePictureCache: tilePictureCache,
-      camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
-      renderLod: RenderLod.detail,
-    );
-
-    expect(glyphPictureCache.entryCount, greaterThan(0));
-  });
-
   test('uses the atlas for glyphs in recorded static tiles', () {
     final fixture = _createCountingDocument();
     final layouts = PatternGlyphLayoutCache();
     final atlases = PatternGlyphAtlasCache();
-    final glyphPictures = PatternGlyphPictureCache();
     final tiles = PatternTilePictureCache();
     addTearDown(layouts.dispose);
     addTearDown(atlases.dispose);
-    addTearDown(glyphPictures.dispose);
     addTearDown(tiles.dispose);
     _paintCachedFixture(
       fixture: fixture,
       glyphLayoutCache: layouts,
       glyphAtlasCache: atlases,
-      glyphPictureCache: glyphPictures,
       tilePictureCache: tiles,
       camera: const PatternCamera(cellSize: 20, origin: Offset.zero),
       renderLod: RenderLod.detail,
     );
     expect(atlases.entryCount, 1);
-    expect(glyphPictures.entryCount, 0);
     expect(tiles.entryCount, 1);
   });
-
-  test('records static tile glyphs by replaying cached glyph pictures', () {
-    final fixture = _createCountingDocument();
-    final glyphLayoutCache = PatternGlyphLayoutCache();
-    final glyphPictureCache = PatternGlyphPictureCache();
-    final tilePictureCache = PatternTilePictureCache();
-    addTearDown(glyphLayoutCache.dispose);
-    addTearDown(glyphPictureCache.dispose);
-    addTearDown(tilePictureCache.dispose);
-
-    _paintCachedFixture(
-      fixture: fixture,
-      glyphLayoutCache: glyphLayoutCache,
-      glyphPictureCache: glyphPictureCache,
-      tilePictureCache: tilePictureCache,
-      camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
-      renderLod: RenderLod.detail,
-    );
-
-    expect(tilePictureCache.entryCount, 1);
-    expect(glyphPictureCache.entryCount, greaterThan(0));
-  });
-
-  test(
-    'falls back to TextPainter when glyph pictures exceed their byte budget',
-    () {
-      final fixture = _createCountingDocument();
-      final glyphLayoutCache = PatternGlyphLayoutCache();
-      final glyphPictureCache = PatternGlyphPictureCache(
-        maximumEstimatedBytes: 1,
-      );
-      final tilePictureCache = PatternTilePictureCache()..suspendWrites();
-
-      addTearDown(glyphLayoutCache.dispose);
-      addTearDown(glyphPictureCache.dispose);
-      addTearDown(tilePictureCache.dispose);
-
-      _paintCachedFixture(
-        fixture: fixture,
-        glyphLayoutCache: glyphLayoutCache,
-        glyphPictureCache: glyphPictureCache,
-        tilePictureCache: tilePictureCache,
-        camera: const PatternCamera(cellSize: 40, origin: Offset.zero),
-        renderLod: RenderLod.detail,
-      );
-
-      expect(glyphPictureCache.entryCount, 0);
-    },
-  );
 
   test('caps synchronous recordings during a pan and queues direct misses', () {
     final document = LargeSamplePatternFixture.create();
@@ -742,7 +658,6 @@ void main() {
 void _paintCachedFixture({
   required ({PatternDocument document, _CountingPatternGrid grid}) fixture,
   required PatternGlyphLayoutCache glyphLayoutCache,
-  PatternGlyphPictureCache? glyphPictureCache,
   PatternGlyphAtlasCache? glyphAtlasCache,
   required PatternTilePictureCache tilePictureCache,
   required PatternCamera camera,
@@ -769,7 +684,6 @@ void _paintCachedFixture({
     regionColor: Colors.blue,
     completionSelectionColor: Colors.teal,
     glyphLayoutCache: glyphLayoutCache,
-    glyphPictureCache: glyphPictureCache,
     glyphAtlasCache: glyphAtlasCache,
     symbolRenderCache: PatternSymbolRenderCache(fixture.document),
     tilePictureCache: tilePictureCache,

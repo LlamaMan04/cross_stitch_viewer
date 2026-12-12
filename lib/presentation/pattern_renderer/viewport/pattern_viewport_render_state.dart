@@ -14,10 +14,6 @@ class _PatternViewportRenderState {
   /// Glyph layouts shared by every painter created for this viewport.
   final PatternGlyphLayoutCache _glyphLayoutCache = PatternGlyphLayoutCache();
 
-  /// Recorded glyph display lists shared by short-lived viewport painters.
-  final PatternGlyphPictureCache _glyphPictureCache =
-      PatternGlyphPictureCache();
-
   /// Rasterized glyph atlases shared by viewport painters.
   final PatternGlyphAtlasCache _glyphAtlasCache = PatternGlyphAtlasCache();
 
@@ -75,7 +71,6 @@ class _PatternViewportRenderState {
     _tilePictureCache.dispose();
     _tilePrefetchCoordinator.dispose();
     _glyphLayoutCache.dispose();
-    _glyphPictureCache.dispose();
     _glyphAtlasCache.dispose();
     _gridGeometryCache.dispose();
   }
@@ -86,7 +81,6 @@ class _PatternViewportRenderState {
       _tilePictureCache.clear();
       _staticFrameReuse.clear();
       _glyphLayoutCache.clear();
-      _glyphPictureCache.clear();
       _glyphAtlasCache.clear();
       _gridGeometryCache.clear();
       _glyphRendererGeneration++;
@@ -102,7 +96,6 @@ class _PatternViewportRenderState {
       _selectedSymbolTileIndex = SelectedSymbolTileIndex(widget.document);
       _staticFrameReuse.clear();
       _tilePictureCache.clear();
-      _glyphPictureCache.clear();
       _glyphAtlasCache.clear();
       _gridGeometryCache.clear();
       _tilePrefetchCoordinator.invalidate();
@@ -110,7 +103,6 @@ class _PatternViewportRenderState {
       // Only static fills and glyph contrast require picture invalidation.
       _staticFrameReuse.clear();
       _tilePictureCache.clear();
-      _glyphPictureCache.clear();
       _glyphAtlasCache.clear();
       _tilePrefetchCoordinator.invalidate();
     }

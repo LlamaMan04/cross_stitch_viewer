@@ -10,7 +10,6 @@ import 'package:stitch_scope/domain/progress_models.dart';
 import 'package:stitch_scope/domain/value_objects.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_camera.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_layout_cache.dart';
-import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_glyph_picture_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/viewport/pattern_render_selection.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_symbol_render_cache.dart';
 import 'package:stitch_scope/presentation/pattern_renderer/cache/pattern_tile_picture_cache.dart';
@@ -24,11 +23,9 @@ void main() {
     const replayCellSize = 20.12;
     final document = _tileEdgeDocument();
     final tilePictureCache = PatternTilePictureCache();
-    final glyphPictureCache = PatternGlyphPictureCache();
     final glyphLayoutCache = PatternGlyphLayoutCache();
     final directGlyphLayoutCache = PatternGlyphLayoutCache();
     addTearDown(tilePictureCache.dispose);
-    addTearDown(glyphPictureCache.dispose);
     addTearDown(glyphLayoutCache.dispose);
     addTearDown(directGlyphLayoutCache.dispose);
 
@@ -38,7 +35,6 @@ void main() {
       cellSize: initialCellSize,
       renderLod: RenderLod.detail,
       tilePictureCache: tilePictureCache,
-      glyphPictureCache: glyphPictureCache,
       glyphLayoutCache: glyphLayoutCache,
     );
     final cachedBytes = await _render(
@@ -46,7 +42,6 @@ void main() {
       cellSize: replayCellSize,
       renderLod: RenderLod.detail,
       tilePictureCache: tilePictureCache,
-      glyphPictureCache: glyphPictureCache,
       glyphLayoutCache: glyphLayoutCache,
     );
     final directBytes = await _render(
@@ -145,7 +140,6 @@ Future<ByteData> _render({
   required RenderLod renderLod,
   required PatternGlyphLayoutCache glyphLayoutCache,
   PatternTilePictureCache? tilePictureCache,
-  PatternGlyphPictureCache? glyphPictureCache,
 }) async {
   final width = (document.grid.dimensions.columns * cellSize).ceil();
   final height = (document.grid.dimensions.rows * cellSize).ceil();
@@ -170,7 +164,6 @@ Future<ByteData> _render({
     regionColor: Colors.blue,
     completionSelectionColor: Colors.teal,
     glyphLayoutCache: glyphLayoutCache,
-    glyphPictureCache: glyphPictureCache,
     symbolRenderCache: PatternSymbolRenderCache(document),
     tilePictureCache: tilePictureCache,
     renderLod: renderLod,

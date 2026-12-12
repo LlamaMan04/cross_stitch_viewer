@@ -6,7 +6,7 @@ This is a static review of the renderer as currently implemented. It describes c
 
 - **Sparse content queries:** `PatternGrid` supports tile-backed visible-cell and overview-summary queries. The painter limits normal cell work to the visible bounds.
 - **Levels of detail:** `render_lod.dart` resolves overview, grid, and detail modes with hysteresis. Overview uses summarized tile data; grid mode omits glyphs; detail mode paints glyphs.
-- **Static content caching:** Tile pictures are keyed by rendering inputs and held in bounded caches. Glyph pictures have a separate bounded cache and direct text-painting fallback. Frame reuse retains static layers during panning, while synchronous tile recording during a pan is limited.
+- **Static content caching:** Tile pictures are keyed by rendering inputs and held in bounded caches. Glyph atlases batch rasterized symbols, with cached text layouts for atlas construction and direct painting when an atlas entry is unavailable. Frame reuse retains static layers during panning, while synchronous tile recording during a pan is limited.
 - **Prefetch:** Nearby tiles are queued for post-frame recording with a per-frame work limit, duplicate suppression, stale-revision cancellation, and pan-direction prioritization. Candidate enumeration and sorting still cover the full prefetch range on each submission.
 - **Dynamic overlays:** Completed cells use a tile index; selected-symbol cells use a document-derived thread-and-tile index. Cell rectangles are batched into paths by paint state. Backstitch queries use a shared coarse spatial index.
 - **Grid:** `PatternGridGeometryCache` stores tile-aligned document-local paths by style, LOD, scale bucket, and document dimensions. It replays Dart path geometry; native-picture caching is not part of the implementation.
@@ -54,9 +54,9 @@ Potential follow-up: pass one recorder and one immutable bounds snapshot through
 
 ### Glyph lookup remains per cell
 
-Direct detail painting and static tile recording use glyph-picture caching with appearance and font-generation inputs, bounded storage, leased disposal, and a text-painting fallback. Each cell still resolves metadata and obtains a cache entry or lease individually.
+Direct detail painting and static tile recording batch available glyphs through a raster atlas. Missing atlas entries use cached text layouts for direct painting. Each cell still resolves its appearance and checks for an atlas entry.
 
-Potential follow-up: group visible cells by repeated glyph appearance and share lookup work if profiling shows glyph lookup overhead is significant.
+Potential follow-up: reduce per-cell atlas lookup work if profiling shows it is significant.
 
 ### Overview completion indexing revisits all completed coordinates
 

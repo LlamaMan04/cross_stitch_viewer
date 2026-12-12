@@ -10,7 +10,6 @@ import '../../../domain/progress_models.dart';
 import '../../../domain/value_objects.dart';
 import '../cache/pattern_glyph_atlas_cache.dart';
 import '../cache/pattern_glyph_layout_cache.dart';
-import '../cache/pattern_glyph_picture_cache.dart';
 import '../cache/pattern_grid_geometry_cache.dart';
 import '../cache/pattern_scale_bucket.dart';
 import '../cache/pattern_symbol_render_cache.dart';
@@ -49,7 +48,6 @@ class ViewportPatternPainter extends CustomPainter {
     required this.regionColor,
     required this.completionSelectionColor,
     required this.glyphLayoutCache,
-    this.glyphPictureCache,
     this.glyphAtlasCache,
     this.devicePixelRatio = 1,
     this.glyphRendererGeneration = 0,
@@ -156,9 +154,6 @@ class ViewportPatternPainter extends CustomPainter {
 
   /// Shared glyph layouts retained across otherwise short-lived painters.
   final PatternGlyphLayoutCache glyphLayoutCache;
-
-  /// Shared cache that owns recorded glyph display lists for Phase 2 replay.
-  final PatternGlyphPictureCache? glyphPictureCache;
 
   /// Raster glyph atlases shared by this viewport.
   final PatternGlyphAtlasCache? glyphAtlasCache;
