@@ -51,10 +51,12 @@ explicit reason. Do not promise generic support for every PDF feature.
 
 ## Architecture and package boundaries
 
-Create a pure-Dart parser package under `packages/pattern_pdf_parser/` (or
-`lib/parser/` initially if a package extraction would disrupt the current
-workspace). It may depend on `lib/domain` only through a deliberately small
-adapter until the domain code is extracted into its own package.
+Initially place the pure-Dart parser in `lib/parser/`, where it can import the
+existing `lib/domain` types directly without a circular package dependency.
+Keep PDF engines and parser internals behind interfaces. If the parser is
+extracted later, first extract the shared domain contracts into a separate Dart
+package that both the app and parser can depend on; do not make the parser
+package depend on the containing Flutter application.
 
 ```text
 Flutter import UI / application use case
@@ -68,7 +70,10 @@ Parser facade and isolate coordinator (Dart)
              +-- normalizer and validator
              |
              v
-PatternDocument + ParseReport / review evidence
+Parse draft + ParseReport / review evidence
+             |
+             v
+User review -> validated PatternDocument -> library and viewer
 ```
 
 Keep native PDF, image, and OCR libraries behind interfaces. Dart coordinates
@@ -92,10 +97,17 @@ Future<ParseResult> parsePatternPdf(
 
 | Result | Meaning | Required contents |
 | --- | --- | --- |
-| `ParseSucceeded` | A document is valid and has no blocking issue. | `PatternDocument`, report, review evidence for warnings. |
-| `ParseNeedsReview` | A structurally valid document exists, but warnings or unresolved values require user confirmation. | Provisional document, diagnostics, corrections/evidence. |
-| `ParseFailed` | A safe document cannot be produced. | Diagnostics, capability/resource report, no persisted document. |
+| `ParseNeedsReview` | Automatic parsing has finished and the user can inspect and edit its draft. | Draft, report, diagnostics, and available correction evidence; a provisional document is optional. |
+| `ParseSucceeded` | Review is complete and the approved draft produces a valid, complete document. | `PatternDocument` and report. |
+| `ParseFailed` | Parsing cannot safely proceed to review or a document cannot safely be produced. | Diagnostics, capability/resource report, no persisted document. |
 | `ParseCancelled` | The caller cancelled the job. | Last completed stage and no partial save. |
+
+Every import enters review after automatic parsing, even when no uncertainty
+was detected. Present incomplete work and unsure decisions to the user; resolve
+them before producing a final document for the library or viewer. The draft
+must distinguish unknown cells from confirmed blank cells, even when no valid
+provisional `PatternDocument` can be constructed. Finalization after review
+validates the draft and returns the appropriate final result.
 
 `ParserOptions` should include only caller-controlled, validated policy:
 
@@ -103,7 +115,8 @@ Future<ParseResult> parsePatternPdf(
 - Render-DPI and image-pixel ceilings.
 - Processing timeout and stage memory budget.
 - OCR enablement and supported locale set.
-- Confidence thresholds for warning, review, and rejection.
+- Confidence policy for identifying decisions that require review; defer exact
+  threshold values until implementation and corpus evaluation.
 - A feature-profile version, parser version, and optional test-only engine
   selection.
 
@@ -122,8 +135,9 @@ PdfSourceInspection
   -> ClassifiedPage / ClassifiedRegion
   -> LegendCandidate + GridCandidate + OcrEvidence + SymbolEvidence
   -> CalibratedGridRegion + PageJoinCandidate
-  -> NormalizedPatternDraft
-  -> PatternDocument + ParseReport
+  -> NormalizedPatternDraft + ParseReport
+  -> User review and corrections
+  -> validated PatternDocument
 ```
 
 All source geometry should use a single page-space rectangle type with explicit
@@ -143,12 +157,14 @@ review data; do not store full PDF pages in the document database by default.
 3. Add interfaces for OCR and visual-symbol classification. Provide disabled
    implementations so native PDF extraction can be developed independently.
 4. Define error-to-diagnostic mapping. Expected invalid user input is returned
-   as `ParseFailed`; programming errors and adapter crashes are contained and
-   converted to a redacted internal-engine diagnostic at the facade boundary.
-5. Define hard defaults for maximum input bytes, page count, decompressed
+   as `ParseFailed`; convert caught programming errors and adapter failures to
+   a redacted internal-engine diagnostic at the facade boundary. Evaluate
+   native crash containment separately for the chosen engines and platforms.
+5. Define limits for maximum input bytes, page count, decompressed
    stream bytes, object count, nesting depth, image dimensions/pixels, raster
-   DPI, crop count, stage time, and total memory. Make them measurable and
-   configurable only within application-approved ceilings.
+   DPI, crop count, stage time, and total memory. Determine which limits the
+   chosen engines and platform boundaries can measure and enforce, and make
+   supported limits configurable only within application-approved ceilings.
 6. Create `test/parser/` with fake engines and deterministic source-evidence
    builders. Unit tests must not require native engines, OCR models, or a UI.
 7. Add a fixture manifest that labels each fixture's license, source modality,
@@ -179,7 +195,8 @@ Implement the selected engine as a narrow adapter:
 5. Render a bounded page or source rectangle at requested DPI with its exact
    transform and color-space result.
 6. Surface typed adapter errors, including malformed PDF, unsupported
-   encryption, password requirement, renderer failure, and native crash.
+   encryption, password requirement, and renderer failure; report native
+   crashes as errors where the chosen process boundary permits recovery.
 
 Initially expose only an adapter with identical Dart semantics for every
 supported target. If a platform needs a fallback engine, it must pass the same
@@ -249,6 +266,12 @@ mixed documents and produces reviewable uncertainty on ambiguous pages.
 6. Cross-check mappings against grid symbol frequency once grid evidence is
    available. Promote or reduce confidence based on agreement.
 
+The app will eventually need its own thread-color database mapping catalog
+brand and number to RGB, with suitable data licensing. Until it is available,
+or whenever parsing or lookup cannot establish the required thread information
+and color, present the missing values for the user to set manually in review.
+Do not invent a color to satisfy the domain model.
+
 For an unresolved legend, retain an unassigned symbol candidate only in the
 draft/review model. Do not create a final `StitchCell` that references a missing
 `SymbolDefinition`.
@@ -292,9 +315,13 @@ coordinates and deliberate skew/label failures produce diagnostics.
 4. Detect blank cells separately from unknown cells. Blank cells remain absent
    from the sparse grid; unknown cells are review evidence and diagnostics,
    never an invented symbol.
-5. Capture full, half, quarter, three-quarter, French-knot, and unknown stitch
-   evidence where the source distinguishes them. Defer unsupported stitch
-   semantics to a warning rather than flattening them to full stitches.
+5. Support full stitches in the first pass. Preserve evidence of other stitch
+   types where practical, and support additional details now only if they are
+   easy to accommodate throughout the affected flow; otherwise defer them to
+   a future slice. Fractional-stitch orientation, multiple stitches in a cell,
+   and knot placement are outside the first-pass scope. Do not silently flatten
+   unsupported details into full stitches or save an incomplete pattern; surface
+   them for review and block finalization until resolved or supported.
 6. Parse backstitch paths separately, map their endpoints through the region
    transform, and only emit a `BackstitchSegment` after its referenced
    definition and coordinate bounds validate.
@@ -302,8 +329,9 @@ coordinates and deliberate skew/label failures produce diagnostics.
    transient review evidence; place a concise diagnostic on low-confidence or
    conflicting final cells.
 
-Exit criteria: sampled cells in vector and raster fixtures meet the corpus
-accuracy target, while ambiguous and unknown symbols remain visible for review.
+Exit criteria: sampled cells in vector and raster fixtures are evaluated against
+the corpus, while ambiguous and unknown symbols remain visible for review.
+Exact confidence levels and numeric accuracy targets remain deferred.
 
 ## Phase 7 — Multi-page splicing and provenance
 
@@ -321,16 +349,40 @@ accuracy target, while ambiguous and unknown symbols remain visible for review.
 6. Confirm global bounds, coordinate continuity, and region containment before
    constructing `PatternGrid` and `PatternDocument`.
 
+Initial placement rules:
+
+- Use zero-based local row/column coordinates with the top-left cell at `(0, 0)`;
+  rows increase downward and columns increase rightward. Record transforms
+  explicitly and translate the accepted layout to a nonnegative global origin.
+- Treat labels as evidence of coordinates and direction only after checking
+  their sequence, spacing, and whether they label lines or cells. Conflicting
+  or ambiguous labels require review.
+- Require consistent orientation, scale, and integer-cell offsets for a join.
+  Use independent evidence where available; page order alone cannot establish a
+  join. If alternatives remain plausible, ask the user to resolve them.
+- Compare overlap using confirmed symbols, stitch types, mappings, and blank
+  cells. Unknown cells are not proof of agreement; repeated designs and a lack
+  of conflicts alone are not sufficient proof of a join.
+- Check that every path through the placement graph gives the same offset and
+  orientation. Flag cycles with conflicting placements, gaps, disconnected
+  panels, missing pages, and reversed panels for review rather than guessing.
+- Merge agreeing overlap cells once, select their primary provenance
+  deterministically, and retain other source evidence in review data. Compare
+  overlapping backstitch geometry and definitions before deduplicating;
+  conflicting or ambiguous segments require review.
+
 Exit criteria: multi-page fixtures produce stable global coordinates and retain
 source-page attribution for every populated cell.
 
 ## Phase 8 — Normalization, validation, and import handoff
 
-1. Convert the resolved draft into domain objects with deterministic document,
-   thread, symbol, region, and backstitch IDs. Document ID generation must be
-   stable for a source checksum and parser/profile version, while allowing an
-   application layer to choose the repository record ID if required.
-2. Populate source metadata with sanitized filename (if supplied externally),
+1. Convert the resolved draft into domain objects with deterministic thread,
+   symbol, region, and backstitch IDs. Let the application assign a document
+   record ID. Matching duplicate imports or reimports by ID and migrating
+   existing progress are deferred; do not replace an existing document or its
+   progress implicitly.
+2. Populate source metadata with the sanitized filename supplied by the user
+   during review,
    source checksum, page count, parser/profile/engine versions, and import
    timestamp policy. Do not persist raw paths or source bytes in metadata.
 3. Translate evidence findings into existing `ParserDiagnostic` values. Extend
@@ -339,10 +391,11 @@ source-page attribution for every populated cell.
    `symbols`).
 4. Run `PatternDocument.validate()` and parser-specific validations for legend
    coverage, cell confidence, regions, page joins, and source capabilities.
-5. Return `ParseSucceeded` only when no diagnostic is blocking and all output
-   references are valid. Return `ParseNeedsReview` for recoverable warnings;
-   return `ParseFailed` without a document for invalid graphs or unsafe input.
-6. The application import use case persists only a user-approved, validated
+5. Enter review after automatic parsing. Return `ParseSucceeded` only after the
+   user has resolved incomplete work and unsure decisions, approved the result,
+   and all output references and validations pass. Invalid drafts remain in
+   review when correctable; unsafe input fails without a document.
+6. The application import use case persists only the user-approved, validated
    document in one transaction. Progress records are never created or replaced
    by parsing itself.
 
@@ -354,7 +407,11 @@ the existing repository, reload, and preserve diagnostics/provenance.
 The domain document deliberately stays compact. Put large crops, alternate
 symbol candidates, transform overlays, and original legend snippets in a
 temporary `ParseReviewSession`, keyed by an opaque ID. The import UI uses it to
-show pages, highlight diagnostics, and accept corrections before final save.
+show pages, highlight diagnostics, accept a filename and corrections, and obtain
+user approval before final save. Review always follows automatic parsing; all
+incomplete work and unsure decisions must be resolved before finalization.
+The detailed correction operations, session lifetime, recovery, and remaining
+review UX will be fleshed out after the initial parsing slice is complete.
 
 Corrections must be explicit operations such as select legend mapping, choose
 symbol candidate, alter grid orientation, or approve/reject a page join. Each
@@ -364,15 +421,19 @@ provenance only if they are small, versioned, and safe to retain.
 
 ## Security, reliability, and execution model
 
-- Run orchestration in a background isolate. Keep non-sendable engine handles
-  inside a platform worker or native process boundary where required.
-- Enforce time, memory, object, decoded-stream, raster-pixel, and crop limits
-  at every adapter boundary; check cancellation frequently.
+- Run orchestration in a background isolate. Evaluate native worker or process
+  boundaries during implementation for each selected engine and platform; a
+  Dart isolate alone does not contain a native crash or interrupt a blocking
+  native call. Document the resulting guarantees and limitations.
+- Evaluate which time, memory, object, decoded-stream, raster-pixel, and crop
+  limits can be enforced at each adapter boundary; enforce supported limits and
+  check cancellation frequently. Document limits the engine cannot enforce.
 - Disable PDF JavaScript, launch actions, external URLs, embedded files,
   attachments, forms/XFA execution, and arbitrary font code. Never invoke a
   system shell, network resource, or external viewer for PDF content.
-- Treat native crashes, corrupted images/fonts, unsupported codecs, cyclic
-  references, and decompression bombs as recoverable import failures.
+- Handle corrupted images/fonts, unsupported codecs, cyclic references, and
+  decompression bombs as recoverable import failures where possible. Assess
+  native crash recovery according to the selected execution boundary.
 - Log only redacted parser version, engine version, capability code, bounded
   measurements, and non-sensitive diagnostic identifiers. Never log bytes,
   page images, full extracted text, or local paths.
