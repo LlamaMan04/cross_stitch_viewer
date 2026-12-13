@@ -44,8 +44,8 @@ void main() {
         .widget<RawImage>(find.byKey(const ValueKey('presentation-canvas')))
         .image!;
     final dimensions = SamplePatternFixture.create().grid.dimensions;
-    expect(image.width, dimensions.columns * 4);
-    expect(image.height, dimensions.rows * 4);
+    expect(image.width, dimensions.columns * 6);
+    expect(image.height, dimensions.rows * 6);
     final viewer = tester.widget<InteractiveViewer>(
       find.byKey(const ValueKey('presentation-viewer')),
     );
