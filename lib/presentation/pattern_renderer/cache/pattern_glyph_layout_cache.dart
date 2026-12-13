@@ -1,6 +1,6 @@
 import 'dart:collection';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Reuses bounded glyph layouts across renderer paint passes.
 class PatternGlyphLayoutCache {

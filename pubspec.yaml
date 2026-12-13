@@ -31,6 +31,9 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Supplies Flutter's Material Design widgets.
+  material_ui: ^1.13.0
+
   # Provides the typed SQLite persistence boundary used by the app.
   drift: ^2.31.0
   # Supplies bundled SQLite libraries for Flutter target platforms.

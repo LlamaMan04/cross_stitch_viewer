@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../domain/repositories.dart';
 import '../../app/test_patterns/extra_large_sample_pattern_fixture.dart';
