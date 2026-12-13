@@ -149,6 +149,28 @@ review data; do not store full PDF pages in the document database by default.
 
 ## Phase 0 — Contracts, limits, and test harness
 
+**Progress:** The Phase 0 contracts and initial test harness are in place.
+`lib/parser/` contains parser options and resource budgets, progress and
+cancellation types, result and review-draft models, PDF/OCR/symbol interfaces,
+disabled recognition adapters, and a facade with redacted failure diagnostics.
+The facade accepts injected automatic parsing work, enters review on its
+successful completion, and validates an approved draft and document before
+returning success. Fake PDF engine and evidence builders are available under
+`test/parser/support/`; the fixture manifest is present but empty because no
+licensed PDF corpus has been added. Parser contract tests and the full Flutter
+test suite pass, as does `flutter analyze`.
+
+The source-byte limit is checked by the facade. Other limits are represented
+as validated budgets, but their measurement and enforcement depend on the
+future coordinator, selected engine, and platform boundary; the current fake
+engine reports resource-limit enforcement as omitted. Native crash containment
+and the ability to interrupt blocking native work remain to be evaluated in
+Phase 1. There is not yet a real PDF adapter or a complete parsing pipeline.
+The current facade exercises the result and cancellation contracts with
+injected work; integration of the fake engine into staged orchestration and
+enforcement of applicable limits remain to be completed before treating the
+Phase 0 exit criteria as fully met.
+
 1. Add parser-facing value types: `ParserOptions`, cancellation token,
    progress events, result variants, capability report, and evidence handles.
 2. Add a `PdfEngine` interface for inspection, extraction, raster rendering,

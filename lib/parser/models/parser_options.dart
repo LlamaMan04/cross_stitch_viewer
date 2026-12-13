@@ -1,6 +1,160 @@
+/// Application-owned upper bounds for configurable parser resource limits.
+///
+/// These defaults are policy placeholders, not guarantees that an engine can
+/// measure or interrupt every resource. Applications may supply stricter bounds.
+class ParserResourceCeilings {
+  /// Creates an immutable ceiling policy.
+  const ParserResourceCeilings({
+    this.sourceBytes = 100 * 1024 * 1024,
+    this.pages = 1000,
+    this.decompressedBytes = 1024 * 1024 * 1024,
+    this.objects = 1000000,
+    this.nestingDepth = 1000,
+    this.imageDimension = 32768,
+    this.imagePixels = 100000000,
+    this.renderDpi = 1200,
+    this.crops = 100000,
+    this.stageTime = const Duration(minutes: 30),
+    this.jobTime = const Duration(hours: 2),
+    this.stageMemoryBytes = 2 * 1024 * 1024 * 1024,
+    this.totalMemoryBytes = 4 * 1024 * 1024 * 1024,
+  });
+
+  /// Maximum source bytes.
+  final int sourceBytes;
+
+  /// Maximum pages.
+  final int pages;
+
+  /// Maximum cumulative decompressed stream bytes.
+  final int decompressedBytes;
+
+  /// Maximum PDF objects.
+  final int objects;
+
+  /// Maximum PDF object nesting depth.
+  final int nestingDepth;
+
+  /// Maximum width or height of an image in pixels.
+  final int imageDimension;
+
+  /// Maximum pixels per image.
+  final int imagePixels;
+
+  /// Maximum raster resolution.
+  final int renderDpi;
+
+  /// Maximum number of crops per job.
+  final int crops;
+
+  /// Maximum time per stage.
+  final Duration stageTime;
+
+  /// Maximum elapsed job time.
+  final Duration jobTime;
+
+  /// Maximum memory budget per stage.
+  final int stageMemoryBytes;
+
+  /// Maximum memory budget for the job.
+  final int totalMemoryBytes;
+}
+
+/// Validated resource budgets passed to each engine operation.
+///
+/// No engine has been selected, so object, decoded-stream, nesting, image and
+/// memory enforcement remains adapter-dependent and must be reported honestly.
+/// The coordinator must check source size, pages and crop count, and check time
+/// cooperatively. A Dart isolate cannot interrupt a blocking native call or
+/// contain a native crash. Hard limits require a suitable engine or boundary.
+class ParserResourceLimits {
+  /// Creates limits bounded by the application-owned ceiling policy.
+  ParserResourceLimits({
+    required this.sourceBytes,
+    required this.pages,
+    required this.decompressedBytes,
+    required this.objects,
+    required this.nestingDepth,
+    required this.imageDimension,
+    required this.imagePixels,
+    required this.renderDpi,
+    required this.crops,
+    required this.stageTime,
+    required this.jobTime,
+    required this.stageMemoryBytes,
+    required this.totalMemoryBytes,
+    ParserResourceCeilings ceilings = const ParserResourceCeilings(),
+  }) {
+    // Check every budget at the policy boundary, including invalid ceilings.
+    final values = <(int, int)>[
+      (sourceBytes, ceilings.sourceBytes),
+      (pages, ceilings.pages),
+      (decompressedBytes, ceilings.decompressedBytes),
+      (objects, ceilings.objects),
+      (nestingDepth, ceilings.nestingDepth),
+      (imageDimension, ceilings.imageDimension),
+      (imagePixels, ceilings.imagePixels),
+      (renderDpi, ceilings.renderDpi),
+      (crops, ceilings.crops),
+      (stageMemoryBytes, ceilings.stageMemoryBytes),
+      (totalMemoryBytes, ceilings.totalMemoryBytes),
+    ];
+    if (values.any((value) => value.$1 <= 0 || value.$1 > value.$2) ||
+        stageTime <= Duration.zero ||
+        stageTime > ceilings.stageTime ||
+        jobTime <= Duration.zero ||
+        jobTime > ceilings.jobTime ||
+        stageTime > jobTime ||
+        stageMemoryBytes > totalMemoryBytes) {
+      throw ArgumentError(
+        'Parser limits must be positive and within application ceilings.',
+      );
+    }
+  }
+
+  /// Maximum input bytes.
+  final int sourceBytes;
+
+  /// Maximum page count.
+  final int pages;
+
+  /// Maximum cumulative decompressed stream bytes.
+  final int decompressedBytes;
+
+  /// Maximum object count.
+  final int objects;
+
+  /// Maximum object nesting depth.
+  final int nestingDepth;
+
+  /// Maximum image width or height in pixels.
+  final int imageDimension;
+
+  /// Maximum pixels in one image.
+  final int imagePixels;
+
+  /// Maximum raster DPI.
+  final int renderDpi;
+
+  /// Maximum number of crops per job.
+  final int crops;
+
+  /// Maximum elapsed time for a stage.
+  final Duration stageTime;
+
+  /// Maximum elapsed time for the job.
+  final Duration jobTime;
+
+  /// Maximum stage memory budget.
+  final int stageMemoryBytes;
+
+  /// Maximum total job memory budget.
+  final int totalMemoryBytes;
+}
+
 /// Caller-controlled limits and policy for one parsing job.
 class ParserOptions {
-  /// Creates validated options without choosing application-wide ceilings.
+  /// Creates validated options within the application ceiling policy.
   ParserOptions({
     required this.maxSourceBytes,
     required this.maxPages,
@@ -14,15 +168,31 @@ class ParserOptions {
     required this.featureProfileVersion,
     required this.parserVersion,
     this.testEngineId,
+    int maxDecompressedBytes = 1024 * 1024 * 1024,
+    int maxObjects = 1000000,
+    int maxNestingDepth = 1000,
+    int maxImageDimension = 32768,
+    int maxCrops = 100000,
+    Duration? stageTimeout,
+    int totalMemoryBytes = 4 * 1024 * 1024 * 1024,
+    ParserResourceCeilings ceilings = const ParserResourceCeilings(),
   }) : ocrLocales = Set.unmodifiable(ocrLocales) {
-    if (maxSourceBytes <= 0 ||
-        maxPages <= 0 ||
-        maxRenderDpi <= 0 ||
-        maxImagePixels <= 0 ||
-        stageMemoryBytes <= 0 ||
-        timeout <= Duration.zero) {
-      throw ArgumentError('Parser limits and timeout must be positive.');
-    }
+    limits = ParserResourceLimits(
+      sourceBytes: maxSourceBytes,
+      pages: maxPages,
+      decompressedBytes: maxDecompressedBytes,
+      objects: maxObjects,
+      nestingDepth: maxNestingDepth,
+      imageDimension: maxImageDimension,
+      imagePixels: maxImagePixels,
+      renderDpi: maxRenderDpi,
+      crops: maxCrops,
+      stageTime: stageTimeout ?? timeout,
+      jobTime: timeout,
+      stageMemoryBytes: stageMemoryBytes,
+      totalMemoryBytes: totalMemoryBytes,
+      ceilings: ceilings,
+    );
     if (!reviewConfidenceThreshold.isFinite ||
         reviewConfidenceThreshold < 0 ||
         reviewConfidenceThreshold > 1) {
@@ -41,6 +211,9 @@ class ParserOptions {
       );
     }
   }
+
+  /// Complete validated resource limits for adapter operations.
+  late final ParserResourceLimits limits;
 
   /// Maximum accepted source size in bytes.
   final int maxSourceBytes;
