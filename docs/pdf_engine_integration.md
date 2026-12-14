@@ -94,10 +94,12 @@ verify the actual build and entry points rather than relying on defaults.
 
 `tools/pdf_engine_eval/native` contains an initial shared inspection ABI and
 engine-specific shims. MuPDF, Poppler and PDFium DLLs have passed an inspection smoke
-check. This ABI currently exposes initialization, open, page count, raw
-engine-reported page bounds, and close only. It does not yet implement page
-extraction, rendering, cancellation, budgets, coordinate normalization, or a
-complete capability report. It is not a production or parser adapter boundary.
+check. ABI version 2 defines owned page and raster transfer records with Dart
+copying and release support. The engines currently return `unsupported` for
+extraction and rendering, and report neither feature as available. The ABI
+does not yet implement cancellation, native processing budgets, coordinate
+normalization, or a complete capability report. It is not a production or
+parser adapter boundary.
 
 Run orchestration in a background isolate. Evaluate a dedicated worker process
 on desktop for crash containment and hard timeout termination. Mobile process
@@ -113,6 +115,65 @@ tightly packed top-to-bottom RGBA8 sRGB pixels and an explicit page-to-image
 transform. Unsupported evidence must be reported in capabilities rather than
 represented as a confirmed absence. Text and image evidence is transient and
 must not be placed in redacted reports.
+
+## FFI inspection results — 2026-12-14
+
+These are observations from the pinned local Windows x64 builds, not an engine
+selection or a measure of full pattern-parsing accuracy. Each DLL was exercised
+in a separate Dart process with ABI version 2 using
+`test/parser/support/native_inspection_runner.dart` and the local derived
+pattern manifest. The runner checks the ABI and structure sizes, initializes
+the engine, opens the input under a source-byte limit, reads the page count and
+page 0 bounds, and closes the document. It also checks invalid input, an invalid
+page index, reopening after failure, disposal, and the current unsupported
+extraction and rendering responses. See `tools/pdf_engine_eval/native/README.md`
+for the DLL and dependency environment variables.
+
+| Check | MuPDF | Poppler | PDFium |
+| --- | --- | --- | --- |
+| ABI version and structure sizes | Pass | Pass | Pass |
+| Blank and vector fixtures: page count and 100-by-100 bounds | Pass | Pass | Pass |
+| Rotated crop fixture: raw page bounds | `(0, 0, 90, 180)` | `(10, 20, 190, 110)` | `(0, 0, 90, 180)` |
+| Invalid signature and page index | Rejected | Rejected | Rejected |
+| Synthetic truncated page tree | Rejected | Rejected | Rejected |
+| Encrypted pattern derivative | Rejected as encrypted | Rejected as encrypted | Rejected as encrypted |
+| Five valid pattern derivatives: expected page counts | Pass | Pass | Pass |
+| Truncated pattern derivative | Recovered, 4 pages | Recovered, 4 pages | Recovered, 4 pages |
+| Extraction and rendering | Unsupported | Unsupported | Unsupported |
+
+The rotated fixture has a raw PDF crop box of `[10, 20, 190, 110]` and a
+90-degree rotation. Its results demonstrate different raw coordinate
+conventions; the runner accepts either orientation of the crop extent and does
+not verify normalized coordinates or render alignment. The five valid pattern
+derivatives cover rotation, reverse page order, cropping, a duplicated page,
+and a missing page. The inspection checks compare only total page counts and
+page 0 bounds where used; they do not verify page order, joins, all page bounds,
+or pattern content. The damaged pattern's four-page recovery does not prove its
+content is intact or safe to import. The source byte ceiling is checked before
+the native open call and does not demonstrate native decompression or memory
+limits.
+
+**MuPDF:** the Windows library and inspection shim build and pass this narrow
+check. Its displayed rotated extent agrees with PDFium on this fixture; its
+text, vector and raster quality remain unmeasured. The build includes optional
+components whose runtime behavior and final packaging remain to be assessed.
+
+**Poppler:** the Windows library and C++ inspection shim build with the local
+MSVC compatibility patch and pass this narrow check. Its crop-box result
+preserves source offsets and differs from the two rotated extents above. The
+evaluation build omits several optional features listed earlier, and its text,
+vector and raster quality remain unmeasured.
+
+**PDFium:** the Windows library and inspection shim build with JavaScript and
+XFA disabled and pass this narrow check. Its displayed rotated extent agrees
+with MuPDF on this fixture; its text, vector and raster quality remain
+unmeasured.
+
+No timing, peak memory, binary-size comparison, encryption coverage beyond this
+one case, native leak measurements, crash containment, or target-platform
+comparison was collected. The `PdfEngine` shared contract still runs only on a
+fake engine. Do not use these inspection results to rank the candidates or
+infer stitch, legend, or splice accuracy.
 
 ## Build matrix
 

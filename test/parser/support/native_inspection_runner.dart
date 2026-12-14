@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:ffi/ffi.dart';
+import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
 
 import 'blank_pdf_fixture.dart';
 import 'native_inspection.dart';
@@ -73,6 +74,26 @@ void main(List<String> args) {
     expectStatus(
       4,
       () => engine.inspect(source, maxSourceBytes: source.length - 1),
+    );
+    // No engine advertises extraction or rendering yet; do not invent data.
+    expectStatus(
+      5,
+      () => engine.extract(
+        source,
+        maxSourceBytes: source.length,
+        maxResultBytes: 4096,
+      ),
+    );
+    expectStatus(
+      5,
+      () => engine.render(
+        source,
+        maxSourceBytes: source.length,
+        maxPixels: 100,
+        maxDimension: 10,
+        dpi: 72,
+        bounds: PageRect(0, 0, 1, 1),
+      ),
     );
     if (engine.inspect(source, maxSourceBytes: source.length).pageCount != 1) {
       throw StateError('Unable to reopen source after failure.');

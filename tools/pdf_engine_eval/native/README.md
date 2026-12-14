@@ -15,6 +15,22 @@ use. Returned document handles are owned by the caller and require
 `pdf_eval_close`; returned scalar values are caller-owned. No exception or
 engine error text crosses the ABI.
 
+ABI version 2 defines owned page evidence, text, glyph codes, vector commands,
+image metadata and RGBA raster records. `pdf_eval_evidence_sizeof` allows the
+Dart binding to check structure sizes before reading them. Evidence returned
+successfully must be released with `pdf_eval_page_free` or
+`pdf_eval_raster_free` from the producing DLL after Dart copies it. Page-space
+rectangles are top-down and unrotated; optional fields use presence flags. Text
+and color-space strings are length-delimited UTF-8. Producers must separately
+allocate the result and each non-null nested pointer with the DLL's C
+allocator. Callers must serialize initialization, operations and shutdown.
+
+The three current boundaries return `PDF_EVAL_UNSUPPORTED` for extraction and
+rendering and advertise neither capability. The record definitions and copying
+code prepare the connection; they do not themselves extract or render a PDF.
+Native calls cannot be interrupted during a blocking engine operation and the
+source byte ceiling does not enforce decompression or memory ceilings.
+
 The MuPDF and Poppler DLLs were built on Windows x64 using the checkout and
 build paths passed to CMake. Reconfigure with `MUPDF_ROOT`, `POPPLER_ROOT`, and
 `POPPLER_BUILD`; build the `mupdf_eval` and `poppler_eval` targets in Release.
