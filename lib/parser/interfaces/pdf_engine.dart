@@ -4,7 +4,7 @@ import '../models/parse_result.dart';
 import '../models/parser_options.dart';
 import '../models/parser_progress.dart';
 
-/// A rectangle in unrotated PDF page coordinates.
+/// A rectangle in unrotated page points, with x right and y down.
 class PageRect {
   /// Creates finite, nonempty page-space bounds.
   PageRect(this.left, this.top, this.right, this.bottom) {
@@ -73,13 +73,99 @@ class PdfSourceInspection {
 /// Extracted native text and its location on a page.
 class PdfTextSpan {
   /// Creates a native text span.
-  const PdfTextSpan({required this.text, required this.bounds});
+  PdfTextSpan({
+    required this.text,
+    required this.bounds,
+    this.fontId,
+    Iterable<int> glyphCodes = const [],
+    this.transform,
+  }) : glyphCodes = List.unmodifiable(glyphCodes);
 
   /// Source text; transient evidence only.
   final String text;
 
   /// Source page bounds.
   final PageRect bounds;
+
+  /// Engine-provided font identifier, scoped to the source document.
+  final String? fontId;
+
+  /// Original glyph codes, which need not be Unicode.
+  final List<int> glyphCodes;
+
+  /// Optional transform from text space to unrotated page space.
+  final PageTransform? transform;
+}
+
+/// A vector path command and its page-space coordinates.
+class PdfPathCommand {
+  /// Creates a command with immutable coordinates.
+  PdfPathCommand(this.operation, Iterable<double> coordinates)
+    : coordinates = List.unmodifiable(coordinates) {
+    if (operation.trim().isEmpty || this.coordinates.any((v) => !v.isFinite)) {
+      throw ArgumentError('Invalid path command.');
+    }
+  }
+
+  /// Engine-neutral operation name.
+  final String operation;
+
+  /// Coordinates in unrotated page space.
+  final List<double> coordinates;
+}
+
+/// Vector path and its paint and clipping evidence.
+class PdfVectorPath {
+  /// Creates a path with immutable commands.
+  PdfVectorPath({
+    required this.bounds,
+    required Iterable<PdfPathCommand> commands,
+    this.paintOperation,
+    this.isClipped,
+  }) : commands = List.unmodifiable(commands);
+
+  /// Bounds in unrotated page space.
+  final PageRect bounds;
+
+  /// Ordered path commands.
+  final List<PdfPathCommand> commands;
+
+  /// Paint operation, when available.
+  final String? paintOperation;
+
+  /// Whether clipping applies, when known.
+  final bool? isClipped;
+}
+
+/// Metadata about an embedded image without its decoded pixels.
+class PdfImageEvidence {
+  /// Creates image metadata.
+  PdfImageEvidence({
+    required this.bounds,
+    required this.width,
+    required this.height,
+    this.colorSpace,
+    this.transform,
+  }) {
+    if (width <= 0 || height <= 0) {
+      throw ArgumentError('Invalid image dimensions.');
+    }
+  }
+
+  /// Bounds in unrotated page space.
+  final PageRect bounds;
+
+  /// Source pixel width.
+  final int width;
+
+  /// Source pixel height.
+  final int height;
+
+  /// Source color space, when available.
+  final String? colorSpace;
+
+  /// Image-space to page-space transform, when available.
+  final PageTransform? transform;
 }
 
 /// Extraction evidence for one zero-based source page.
@@ -89,8 +175,17 @@ class ExtractedPdfPage {
     required this.pageIndex,
     required this.bounds,
     Iterable<PdfTextSpan> textSpans = const [],
-  }) : textSpans = List.unmodifiable(textSpans) {
-    if (pageIndex < 0) throw ArgumentError.value(pageIndex, 'pageIndex');
+    this.mediaBox,
+    this.cropBox,
+    this.rotationDegrees = 0,
+    Iterable<PdfVectorPath> paths = const [],
+    Iterable<PdfImageEvidence> images = const [],
+  }) : textSpans = List.unmodifiable(textSpans),
+       paths = List.unmodifiable(paths),
+       images = List.unmodifiable(images) {
+    if (pageIndex < 0 || ![0, 90, 180, 270].contains(rotationDegrees)) {
+      throw ArgumentError('Invalid page index or rotation.');
+    }
   }
 
   /// Zero-based source page index.
@@ -101,9 +196,24 @@ class ExtractedPdfPage {
 
   /// Native text evidence; never include it in a redacted report.
   final List<PdfTextSpan> textSpans;
+
+  /// Unrotated media box when available.
+  final PageRect? mediaBox;
+
+  /// Unrotated crop box when available.
+  final PageRect? cropBox;
+
+  /// Clockwise display rotation in degrees.
+  final int rotationDegrees;
+
+  /// Extracted vector evidence.
+  final List<PdfVectorPath> paths;
+
+  /// Embedded image metadata.
+  final List<PdfImageEvidence> images;
 }
 
-/// Bounded raster pixels and the exact page-to-image mapping.
+/// Bounded, tightly packed RGBA8 pixels in sRGB, top row first.
 class RenderedPdfRegion {
   /// Copies image bytes to retain ownership independently of the adapter.
   RenderedPdfRegion({
@@ -112,7 +222,9 @@ class RenderedPdfRegion {
     required this.pageToImage,
     required Uint8List pixels,
   }) : _pixels = Uint8List.fromList(pixels) {
-    if (width <= 0 || height <= 0) throw ArgumentError('Invalid image size.');
+    if (width <= 0 || height <= 0 || pixels.length != width * height * 4) {
+      throw ArgumentError('Invalid RGBA image size.');
+    }
   }
 
   /// Image width in pixels.
@@ -135,6 +247,36 @@ class RenderedPdfRegion {
 class ParseOperationCancelled implements Exception {
   /// Creates a cancellation signal without source details.
   const ParseOperationCancelled();
+}
+
+/// Stable adapter failure categories without native error messages.
+enum PdfEngineFailureKind {
+  /// The source cannot be parsed.
+  malformed,
+
+  /// A password is required or encryption is unsupported.
+  encrypted,
+
+  /// A configured resource limit was exceeded.
+  resourceLimit,
+
+  /// The engine cannot handle the requested feature.
+  unsupported,
+
+  /// Rasterization failed.
+  rendering,
+
+  /// The native worker stopped unexpectedly.
+  workerFailure,
+}
+
+/// Redacted failure returned across the adapter boundary.
+class PdfEngineException implements Exception {
+  /// Creates a failure with a stable category.
+  const PdfEngineException(this.kind);
+
+  /// Category safe to report without source details.
+  final PdfEngineFailureKind kind;
 }
 
 /// Portable adapter for inspecting, extracting and rendering PDF content.

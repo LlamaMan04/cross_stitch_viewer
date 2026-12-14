@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../domain/pattern_document.dart';
 import '../domain/pattern_provenance.dart';
+import 'interfaces/pdf_engine.dart';
 import 'models/parse_result.dart';
 import 'models/parser_options.dart';
 import 'models/parser_progress.dart';
@@ -113,6 +114,30 @@ class ParserFacade {
         return ParseCancelled(lastCompletedStage: context.lastCompletedStage);
       }
       return result;
+    } on PdfEngineException catch (error) {
+      if (token.isCancelled) {
+        return ParseCancelled(lastCompletedStage: context.lastCompletedStage);
+      }
+      final kind = switch (error.kind) {
+        PdfEngineFailureKind.malformed => ParserFailureKind.malformedSource,
+        PdfEngineFailureKind.encrypted => ParserFailureKind.encryptedSource,
+        PdfEngineFailureKind.resourceLimit => ParserFailureKind.resourceLimit,
+        PdfEngineFailureKind.unsupported => ParserFailureKind.unsupportedSource,
+        PdfEngineFailureKind.rendering ||
+        PdfEngineFailureKind.workerFailure => null,
+      };
+      return ParseFailed(
+        diagnostics: [
+          kind == null
+              ? const ParserDiagnostic(
+                  severity: DiagnosticSeverity.error,
+                  stage: DiagnosticStage.input,
+                  message: 'The parser encountered an internal engine error.',
+                )
+              : diagnosticForParserFailure(kind),
+        ],
+        report: initialReport,
+      );
     } on ParserInputException catch (error) {
       if (token.isCancelled) {
         return ParseCancelled(lastCompletedStage: context.lastCompletedStage);

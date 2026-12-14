@@ -1,0 +1,14 @@
+{
+  "name": "pdf-engine-evaluation-dependencies",
+  "version-string": "0.1.0",
+  "builtin-baseline": "912a0edc0f3735364dbb855ee0eb6b69418fdf5f",
+  "dependencies": [
+    "brotli",
+    "freetype",
+    "lcms",
+    "libiconv",
+    "libjpeg-turbo",
+    "openjpeg",
+    "zlib"
+  ]
+}

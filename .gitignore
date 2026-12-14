@@ -51,3 +51,6 @@ app.*.map.json
 
 # Test pattern files
 test/parser/fixtures/*
+
+# Local engine source checkouts and build products.
+/third_party/pdf_engines/
