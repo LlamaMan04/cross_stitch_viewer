@@ -1,0 +1,30 @@
+﻿diff --git a/poppler/Object.cc b/poppler/Object.cc
+index 0b2cf51..77343e0 100644
+--- a/poppler/Object.cc
++++ b/poppler/Object.cc
+@@ -44,6 +44,9 @@ static_assert(std::numeric_limits<int>::digits == std::numeric_limits<std::int32
+ 
+ static const char *objTypeNames[numObjTypes] = { "boolean", "integer", "real", "string", "name", "null", "array", "dictionary", "stream", "ref", "cmd", "error", "eof", "none", "integer64", "hexString", "dead" };
+ 
++Object::Object(std::unique_ptr<Array> arrayA) : type { objArray }, data { std::shared_ptr<Array>(std::move(arrayA)) } { }
++Object::Object(std::unique_ptr<Dict> &&dictA) : type { objDict }, data { std::shared_ptr<Dict>(std::move(dictA)) } { }
++
+ Object Object::copy() const
+ {
+     CHECK_NOT_DEAD;
+diff --git a/poppler/Object.h b/poppler/Object.h
+index c370034..f02b78b 100644
+--- a/poppler/Object.h
++++ b/poppler/Object.h
+@@ -148,9 +148,9 @@ public:
+ 
+     explicit Object(long long int64gA) : type { objInt64 }, data { int64gA } { }
+ 
+-    explicit Object(std::unique_ptr<Array> arrayA) : type { objArray }, data { std::shared_ptr<Array>(std::move(arrayA)) } { }
++    explicit Object(std::unique_ptr<Array> arrayA);
+ 
+-    explicit Object(std::unique_ptr<Dict> &&dictA) : type { objDict }, data { std::shared_ptr<Dict>(std::move(dictA)) } { }
++    explicit Object(std::unique_ptr<Dict> &&dictA);
+ 
+     template<typename StreamType>
+         requires(std::is_base_of_v<Stream, StreamType>)

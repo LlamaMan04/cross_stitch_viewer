@@ -1,0 +1,53 @@
+# Evaluation inspection ABI
+
+This experimental boundary supports initialization, source open, page count,
+engine-reported page bounds and close. It does not implement extraction,
+rendering, resource budgets, cancellation, complete encryption detection, or
+the parser's normalized page coordinates. It must not be used for imports.
+Calls and process-wide initialization must be serialized; close every document
+before shutdown. Run untrusted inputs in an appropriately contained process.
+
+Consumers must verify `pdf_eval_abi_version()` before binding functions and
+inspect `pdf_eval_capabilities()` before assuming an operation is available.
+Use `pdf_eval_open_bounded` to reject sources above a caller-supplied byte limit
+before copying. This limit does not constrain native decompression or memory
+use. Returned document handles are owned by the caller and require
+`pdf_eval_close`; returned scalar values are caller-owned. No exception or
+engine error text crosses the ABI.
+
+The MuPDF and Poppler DLLs were built on Windows x64 using the checkout and
+build paths passed to CMake. Reconfigure with `MUPDF_ROOT`, `POPPLER_ROOT`, and
+`POPPLER_BUILD`; build the `mupdf_eval` and `poppler_eval` targets in Release.
+For PDFium, provide `PDFIUM_ROOT` and `PDFIUM_LIBRARY` pointing to its built
+import library, then build the `pdfium_eval` target. The engine DLLs and their
+dependencies must be on the DLL search path when loading a boundary.
+
+Run `smoke_inspection.py <boundary.dll> <single-page.pdf> [dll-directory ...]`
+to check initialization, opening a known PDF, page count and bounds, closing,
+and typed rejection of a non-PDF input. This does not establish correct
+behavior on malformed, encrypted, rotated, or resource-intensive documents.
+
+The Dart FFI inspection evaluation is opt-in. Set `PDF_EVAL_MUPDF_DLL`,
+`PDF_EVAL_POPPLER_DLL`, and/or `PDF_EVAL_PDFIUM_DLL` to absolute paths of the
+corresponding built DLLs, then run
+`flutter test test/parser/native_engine_inspection_test.dart`. Unset variables
+are reported as skipped tests. On Windows, set `PDF_EVAL_DLL_DIRS` to a
+semicolon-separated list of absolute dependency directories; include the
+PDFium output directory, Poppler core and C++ output directories, and the
+vcpkg `x64-windows/bin` directory as needed. Each configured engine runs in a
+fresh Dart subprocess, which contains DLL search changes and records a native
+crash as a test failure. The `dart` command must be on PATH.
+On Windows the runner locates Flutter's `dart.bat` on PATH and uses its cached
+`dart.exe`; set `PDF_EVAL_DART_EXECUTABLE` to an absolute `dart.exe` path for a
+different SDK layout.
+
+These Dart checks exercise only the inspection ABI. They do not implement the
+`PdfEngine` interface or validate rendering, text extraction, encryption
+coverage, native resource ceilings, or cross-platform builds.
+Set `PDF_EVAL_PATTERN_MANIFEST` to the local derived corpus manifest to include
+the user's pattern-derived cases; see `docs/parser_fixture_corpus.md`.
+They also open the synthetic vector, rotated-crop and truncated fixtures. The
+rotated test accepts either orientation of the crop extent because the
+inspection ABI reports engine-specific coordinates. With the pinned Windows
+builds, MuPDF and PDFium reported `(0, 0, 90, 180)`, while Poppler reported
+`(10, 20, 190, 110)`. These observations are not normalized page geometry.

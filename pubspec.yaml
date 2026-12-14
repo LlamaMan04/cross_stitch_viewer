@@ -49,6 +49,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Allocates native buffers for the opt-in engine evaluation tests.
+  ffi: ^2.2.0
   # Runs target-device renderer performance scenarios and collects frame data.
   integration_test:
     sdk: flutter

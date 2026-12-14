@@ -1,8 +1,8 @@
 # PDF engine evaluation integration
 
 This is an evaluation design; no production engine has been selected. The
-local checkouts under `third_party/pdf_engines/` are ignored by Git and are not
-built or linked into the application.
+local checkouts and evaluation builds under `third_party/pdf_engines/` are
+ignored by Git and are not linked into the application.
 
 | Engine | Source | Evaluation pin |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ The target built successfully with MSBuild 18.12.2 and produced
 `platform/win32/x64/Release/libmupdf.lib` on the initial machine.
 
 The local depot_tools checkout is pinned at
-`1e874b87c5d3955126b385edd27803d4215c3479`. PDFium still needs a
+`1e874b87c5d3955126b385edd27803d4215c3479`. PDFium uses a
 gclient-managed dependency sync and its Chromium toolchain; its `DEPS` file
 pins source dependencies.
 Disable depot_tools auto-update (`DEPOT_TOOLS_UPDATE=0`) when using the pinned
@@ -45,10 +45,11 @@ The sync downloads many repositories. On Windows set Git's `core.longpaths`
 for the sync to avoid incomplete checkouts. Run `gclient runhooks` afterwards
 with `DEPOT_TOOLS_WIN_TOOLCHAIN=0` to use local Visual Studio. On this machine
 the sync and hooks completed; GN generation requires Windows SDK
-10.0.28000.0, while 10.0.26100.0 is installed. The source path also contains
+10.0.28000.0, which was installed for this evaluation. The source path also contains
 spaces that the depot_tools GN batch wrapper cannot handle, so use a
-space-free workspace mapping for this evaluation. No PDFium build has yet
-been generated.
+space-free workspace mapping for this evaluation. GN generation succeeded with
+`enable_rust=true`, `pdf_enable_v8=false`, `pdf_enable_xfa=false`, and
+`is_component_build=true`; the Windows x64 `pdfium` target built successfully.
 
 The local vcpkg checkout is pinned at
 `912a0edc0f3735364dbb855ee0eb6b69418fdf5f`; the same baseline is recorded in
@@ -64,11 +65,13 @@ On the initial Windows machine, CMake 3.29.2, Ninja 1.12.0 and Visual Studio
 2026 with the x64 C++ tools were detected. vcpkg selected MSVC 14.52.37025 and
 downloaded its own CMake 4.4.5. These observations are not a portable toolchain
 lock; record the Windows SDK and full tool versions for each reproducible build.
-The candidate vcpkg dependencies initially installed for x64-windows. Poppler
-configuration with CMake 4.5.1 and Visual Studio 2026 additionally required
-libiconv, now included in the manifest. Its build fails when the workspace path
-contains spaces; retrying from a workspace drive mapping avoids that path.
-Verify the complete Poppler configuration before treating it as a build recipe.
+Poppler and its C++ frontend built on Windows x64 with CMake 4.5.1 and Visual
+Studio 2026 after installing `libiconv` through a space-free workspace mapping.
+The pinned Poppler source required the local `poppler-msvc-compat.patch` to
+move two constructors out of the header for MSVC. The evaluation configuration
+omits Brotli, Cairo, curl, GPG, NSS, TIFF, Qt and GLib; its capability results
+must reflect these omissions. The patch is an evaluation change requiring
+independent review before production use.
 
 ## Boundary
 
@@ -88,6 +91,13 @@ each native allocation has a matching release function, and handles are closed
 in `finally` blocks. Native buffers are copied into Dart-owned immutable evidence
 before release. Disable JavaScript, XFA, actions and external resource access;
 verify the actual build and entry points rather than relying on defaults.
+
+`tools/pdf_engine_eval/native` contains an initial shared inspection ABI and
+engine-specific shims. MuPDF, Poppler and PDFium DLLs have passed an inspection smoke
+check. This ABI currently exposes initialization, open, page count, raw
+engine-reported page bounds, and close only. It does not yet implement page
+extraction, rendering, cancellation, budgets, coordinate normalization, or a
+complete capability report. It is not a production or parser adapter boundary.
 
 Run orchestration in a background isolate. Evaluate a dedicated worker process
 on desktop for crash containment and hard timeout termination. Mobile process
