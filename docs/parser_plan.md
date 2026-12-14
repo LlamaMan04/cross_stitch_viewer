@@ -160,16 +160,15 @@ returning success. Fake PDF engine and evidence builders are available under
 licensed PDF corpus has been added. Parser contract tests and the full Flutter
 test suite pass, as does `flutter analyze`.
 
-The source-byte limit is checked by the facade. Other limits are represented
-as validated budgets, but their measurement and enforcement depend on the
-future coordinator, selected engine, and platform boundary; the current fake
-engine reports resource-limit enforcement as omitted. Native crash containment
-and the ability to interrupt blocking native work remain to be evaluated in
-Phase 1. There is not yet a real PDF adapter or a complete parsing pipeline.
-The current facade exercises the result and cancellation contracts with
-injected work; integration of the fake engine into staged orchestration and
-enforcement of applicable limits remain to be completed before treating the
-Phase 0 exit criteria as fully met.
+The staged coordinator now inspects and extracts fake-engine pages, checks
+source size and page count, and checks cancellation and elapsed budgets between
+operations. It passes transient evidence to an injected review builder; the
+facade handles review, finalization, failures, and cancellation. Parser tests
+cover the coordinator and facade. The fake engine reports its resource-limit
+enforcement as omitted. Other limits depend on the selected engine and platform
+boundary. Native crash containment and interruption of blocking native work
+remain to be evaluated in Phase 1. There is not yet a real PDF adapter or a
+complete parsing pipeline.
 
 1. Add parser-facing value types: `ParserOptions`, cancellation token,
    progress events, result variants, capability report, and evidence handles.
