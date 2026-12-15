@@ -1,8 +1,8 @@
 # Evaluation inspection ABI
 
 This experimental boundary supports initialization, source open, page count,
-engine-reported page bounds, close, restricted text extraction on all three
-engines, and restricted PDFium path extraction. It does not implement rendering, native resource budgets,
+engine-reported page bounds, close, and restricted text and straight-path
+extraction on all three engines. It does not implement rendering, native resource budgets,
 cancellation, complete encryption detection, or fully normalized coordinates.
 It must not be used for imports.
 Calls and process-wide initialization must be serialized; close every document
@@ -31,14 +31,18 @@ profile: unrotated pages with mapped Unicode, nonempty character bounds, and
 only straight native path segments. Rotated pages, invalid or unmapped character
 geometry, curves, and nested forms return `PDF_EVAL_UNSUPPORTED`. PDFium
 reports effective path clipping as unknown, and image metadata is omitted.
-MuPDF and Poppler expose text evidence only for unrotated pages; Poppler also
-requires a crop box starting at the PDF origin. MuPDF returns character boxes
-with inferred spaces disabled; Poppler returns word boxes, so its segmentation
-and bounding boxes differ. Neither boundary exposes vector paths or embedded
-image metadata. All three return unsupported for rendering. Text or paths left
-empty when their capability is absent must not be treated as confirmed absence.
-These capabilities provide transient evidence; they do not detect grids or
-classify symbols into stitches.
+MuPDF and Poppler expose text and straight-path evidence only for unrotated
+pages; Poppler also requires a crop box starting at the PDF origin. MuPDF
+returns character boxes with inferred spaces disabled; Poppler returns word
+boxes, so its segmentation and bounding boxes differ. All three reject curves
+in this slice and report effective path clipping as unknown. MuPDF and Poppler
+also reject shading and tiled patterns rather than presenting generated drawing
+operations as source grid lines. Poppler's path
+extraction uses its unstable internal drawing API and reparses the copied source;
+it is tied to the pinned build and may need changes on upgrade. Image metadata
+is omitted, and all three return unsupported for rendering. Empty data from an
+unavailable capability must not be treated as confirmed absence. This transient
+evidence does not detect grids or classify symbols into stitches.
 Native calls cannot be interrupted during a blocking engine operation and the
 source byte ceiling does not enforce decompression or memory ceilings.
 

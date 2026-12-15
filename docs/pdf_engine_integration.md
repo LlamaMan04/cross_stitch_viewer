@@ -95,9 +95,9 @@ verify the actual build and entry points rather than relying on defaults.
 `tools/pdf_engine_eval/native` contains an initial shared inspection ABI and
 engine-specific shims. MuPDF, Poppler and PDFium DLLs have passed an inspection smoke
 check. ABI version 2 defines owned page and raster transfer records with Dart
-copying and release support. All three expose bounded text evidence for a
-restricted unrotated-page profile; PDFium also exposes straight path evidence.
-MuPDF and Poppler do not advertise path evidence. All three return
+copying and release support. All three expose bounded text and straight path
+evidence for a restricted unrotated-page profile. Poppler's path implementation
+uses the pinned unstable internal API. All three return
 `unsupported` for rendering. The ABI
 does not yet implement cancellation, native processing budgets, coordinate
 normalization, or a complete capability report. It is not a production or
@@ -127,9 +127,13 @@ in a separate Dart process with ABI version 2 using
 pattern manifest. The runner checks the ABI and structure sizes, initializes
 the engine, opens the input under a source-byte limit, reads the page count and
 page 0 bounds, and closes the document. It also checks invalid input, an invalid
-page index, reopening after failure, disposal, and the current unsupported
-extraction and rendering responses. See `tools/pdf_engine_eval/native/README.md`
-for the DLL and dependency environment variables.
+page index, reopening after failure, disposal, restricted text and path
+extraction, and the unsupported rendering response. Each DLL reported
+capability mask `15`: inspection, raw page bounds, text, and paths. See
+`tools/pdf_engine_eval/native/README.md` for the DLL and dependency variables.
+The complete `flutter test test/parser` run passed 33 tests with all three DLLs
+and the local derived manifest configured; `flutter analyze lib/parser
+test/parser` reported no issues.
 
 | Check | MuPDF | Poppler | PDFium |
 | --- | --- | --- | --- |
@@ -141,7 +145,13 @@ for the DLL and dependency environment variables.
 | Encrypted pattern derivative | Rejected as encrypted | Rejected as encrypted | Rejected as encrypted |
 | Five valid pattern derivatives: expected page counts | Pass | Pass | Pass |
 | Truncated pattern derivative | Recovered, 4 pages | Recovered, 4 pages | Recovered, 4 pages |
-| Extraction and rendering at the time of this run | Unsupported | Unsupported | Unsupported |
+| Synthetic `A` symbol and expected placement | Pass | Pass | Pass |
+| Six straight paths and sampled line coordinates | Pass | Pass | Pass |
+| Transformed straight line coordinates | Pass | Pass | Pass |
+| Curved path and shading fixtures | Unsupported | Unsupported | Unsupported |
+| Rotated page extraction | Unsupported | Unsupported | Unsupported |
+| Result-byte ceiling on page and path evidence | Pass | Pass | Pass |
+| Bounded rendering | Unsupported | Unsupported | Unsupported |
 
 The rotated fixture has a raw PDF crop box of `[10, 20, 190, 110]` and a
 90-degree rotation. Its results demonstrate different raw coordinate
@@ -155,32 +165,32 @@ content is intact or safe to import. The source byte ceiling is checked before
 the native open call and does not demonstrate native decompression or memory
 limits.
 
-**MuPDF:** the Windows library and inspection shim build and pass this narrow
-check. Its displayed rotated extent agrees with PDFium on this fixture; its
-text, vector and raster quality remain unmeasured. The build includes optional
-components whose runtime behavior and final packaging remain to be assessed.
+**MuPDF:** the Windows library and shim build and pass these narrow checks. Its
+displayed rotated extent agrees with PDFium on this fixture. It returns
+character boxes for the synthetic symbol; broader text, vector and raster
+quality remain unmeasured. Optional components and final packaging remain to be
+assessed.
 
 **Poppler:** the Windows library and C++ inspection shim build with the local
 MSVC compatibility patch and pass this narrow check. Its crop-box result
 preserves source offsets and differs from the two rotated extents above. The
-evaluation build omits several optional features listed earlier, and its text,
-vector and raster quality remain unmeasured.
+evaluation build omits several optional features listed earlier. It returns
+word boxes for the synthetic symbol; broader text, vector and raster quality
+remain unmeasured.
 
 **PDFium:** the Windows library and inspection shim build with JavaScript and
 XFA disabled and pass this narrow check. Its displayed rotated extent agrees
-with MuPDF on this fixture; its text, vector and raster quality remain
-unmeasured.
+with MuPDF on this fixture. It returns character boxes for the synthetic symbol;
+broader text, vector and raster quality remain unmeasured.
 
-After the inspection run, all three engines gained initial bounded text
-evidence for unrotated pages. An FFI fixture check extracted the `A` symbol
-from `vector_grid_text.pdf`, verified a result-memory limit, and observed an
-unsupported response for a rotated page. MuPDF returns character boxes and
-Poppler returns word boxes, so segmentation and box metrics differ. PDFium also
-extracted six straight grid lines and a transformed line; its path extraction
-rejects curves and nested forms. MuPDF and Poppler path extraction and all
-rendering remain unsupported. These extraction paths have not been evaluated on
-the local pattern corpus. Effective path clipping and image metadata are not
-established by this slice.
+The symbol assertion checks one `A` within a broad location range, rather than
+requiring identical glyph boxes. The grid assertion checks six move-and-line
+paths and the first line's coordinates, plus a separate transformed line. The
+result-byte checks do not establish an engine-wide memory ceiling. Rotated,
+curved and shaded cases are expected unsupported outcomes, not successful
+extractions. PDFium also rejects nested forms in this slice; Poppler uses its
+pinned internal graphics API. Pattern derivatives were inspected only, not
+extracted. Effective path clipping and image metadata remain unestablished.
 
 No timing, peak memory, binary-size comparison, encryption coverage beyond this
 one case, native leak measurements, crash containment, or target-platform

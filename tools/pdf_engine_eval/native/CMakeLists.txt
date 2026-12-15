@@ -7,7 +7,7 @@ if(NOT EXISTS "${MUPDF_ROOT}/include/mupdf/fitz.h")
   message(FATAL_ERROR "Set MUPDF_ROOT to the pinned MuPDF checkout")
 endif()
 set(MUPDF_LIB_DIR "${MUPDF_ROOT}/platform/win32/x64/Release")
-add_library(mupdf_eval SHARED mupdf_eval.c pdf_eval_common.c)
+add_library(mupdf_eval SHARED mupdf_eval.c mupdf_paths.c pdf_eval_common.c)
 target_compile_definitions(mupdf_eval PRIVATE PDF_EVAL_MUPDF_TEXT=1)
 target_include_directories(mupdf_eval PRIVATE "${MUPDF_ROOT}/include")
 target_link_libraries(mupdf_eval PRIVATE
@@ -27,11 +27,11 @@ target_link_libraries(mupdf_eval PRIVATE
 set(POPPLER_ROOT "" CACHE PATH "Path to the pinned Poppler checkout")
 set(POPPLER_BUILD "" CACHE PATH "Path to the Poppler CMake build")
 if(POPPLER_ROOT AND POPPLER_BUILD)
-  add_library(poppler_eval SHARED poppler_eval.cpp pdf_eval_common.c)
+  add_library(poppler_eval SHARED poppler_eval.cpp poppler_paths.cpp pdf_eval_common.c)
   target_compile_definitions(poppler_eval PRIVATE PDF_EVAL_POPPLER_TEXT=1)
   target_compile_features(poppler_eval PRIVATE cxx_std_23)
-  target_include_directories(poppler_eval PRIVATE "${POPPLER_ROOT}/cpp" "${POPPLER_BUILD}/cpp")
-  target_link_libraries(poppler_eval PRIVATE "${POPPLER_BUILD}/cpp/Release/poppler-cpp.lib")
+  target_include_directories(poppler_eval PRIVATE "${POPPLER_ROOT}/cpp" "${POPPLER_BUILD}/cpp" "${POPPLER_ROOT}/poppler" "${POPPLER_BUILD}/poppler" "${POPPLER_ROOT}" "${POPPLER_BUILD}")
+  target_link_libraries(poppler_eval PRIVATE "${POPPLER_BUILD}/cpp/Release/poppler-cpp.lib" "${POPPLER_BUILD}/Release/poppler.lib")
 endif()
 
 # PDFium's import library must be supplied once its build is complete.

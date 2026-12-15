@@ -132,7 +132,9 @@ void main(List<String> args) {
           symbol.right > 30 ||
           symbol.top < 70 ||
           symbol.bottom > 88) {
-        throw StateError('Unexpected vector fixture symbol geometry: ${symbol.left}, ${symbol.top}, ${symbol.right}, ${symbol.bottom}.');
+        throw StateError(
+          'Unexpected vector fixture symbol geometry: ${symbol.left}, ${symbol.top}, ${symbol.right}, ${symbol.bottom}.',
+        );
       }
       if ((engine.capabilities & 8) != 0) {
         if (page.paths.length != 6 ||
@@ -170,11 +172,28 @@ void main(List<String> args) {
             maxResultBytes: 4096,
           ),
         );
+        final shading = shadingPdfFixture();
+        expectStatus(
+          5,
+          () => engine.extract(
+            shading,
+            maxSourceBytes: shading.length,
+            maxResultBytes: 4096,
+          ),
+        );
         final transformed = transformedLinePdfFixture();
         final transformedPage = engine.extract(
           transformed,
           maxSourceBytes: transformed.length,
           maxResultBytes: 4096,
+        );
+        expectStatus(
+          4,
+          () => engine.extract(
+            transformed,
+            maxSourceBytes: transformed.length,
+            maxResultBytes: 200,
+          ),
         );
         if (transformedPage.paths.length != 1 ||
             transformedPage.paths.single.commands.length != 2) {

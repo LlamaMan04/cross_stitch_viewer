@@ -1,6 +1,7 @@
 #include "pdf_eval.h"
 #include "poppler-document.h"
 #include "poppler-page.h"
+#include "poppler_paths.h"
 #include <climits>
 #include <cmath>
 #include <cstdlib>
@@ -108,6 +109,8 @@ extern "C" pdf_eval_status pdf_eval_poppler_extract(pdf_eval_document *document,
       result->text_count++;
       used += text.size();
     }
+    const auto pathStatus = pdf_eval_poppler_paths(document->bytes.data(), document->bytes.size(), page_index, max_result_bytes, &used, result.get());
+    if (pathStatus != PDF_EVAL_OK) return pathStatus;
     *out = result.release();
     return PDF_EVAL_OK;
   } catch (const std::bad_alloc &) { return PDF_EVAL_INTERNAL; }

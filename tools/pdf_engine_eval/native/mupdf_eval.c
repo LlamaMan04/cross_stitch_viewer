@@ -1,6 +1,7 @@
 #include "pdf_eval.h"
 #include "mupdf/fitz.h"
 #include "mupdf/pdf.h"
+#include "mupdf_paths.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -172,12 +173,16 @@ pdf_eval_status pdf_eval_mupdf_extract(pdf_eval_document *document, int32_t page
               }
             }
           }
+          if (status == PDF_EVAL_OK) pdf_eval_mupdf_paths(ctx, page, bounds, max_result_bytes, &used, result);
         }
       }
     }
   }
   fz_always(ctx) { fz_drop_stext_page(ctx, text); fz_drop_page(ctx, page); }
-  fz_catch(ctx) { status = fz_caught(ctx) == FZ_ERROR_SYSTEM ? PDF_EVAL_INTERNAL : PDF_EVAL_INVALID; }
+  fz_catch(ctx) {
+    int error = fz_caught(ctx);
+    status = error == FZ_ERROR_SYSTEM ? PDF_EVAL_INTERNAL : error == FZ_ERROR_LIMIT ? PDF_EVAL_LIMIT : error == FZ_ERROR_UNSUPPORTED ? PDF_EVAL_UNSUPPORTED : PDF_EVAL_INVALID;
+  }
   if (status == PDF_EVAL_OK) { *out = result; result = NULL; }
   pdf_eval_page_free(result);
   return status;
