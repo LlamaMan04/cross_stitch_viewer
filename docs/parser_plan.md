@@ -197,11 +197,11 @@ evidence, supports cancellation, and has no Flutter widget dependency.
 
 ## Phase 1 — PDF engine evaluation and portable adapter
 
-Evaluate PDFium, MuPDF, and Poppler against the release profile before
-committing to an implementation. Score rendering fidelity, text/vector/image
-extraction, malformed-file behavior, cross-platform build availability,
-licensing, binary size, API stability, crash containment, and maintenance
-cost. Record the scorecard and decision in `docs/`.
+PDFium through `pdfium_flutter` is the selected native engine integration.
+Follow the detailed [PDFium implementation plan](pdfium_flutter_implementation_plan.md),
+including its platform, feature, safety and licensing validation gates. Existing
+PDFium, MuPDF and Poppler evaluation results remain historical comparisons;
+they do not establish the behavior of the plugin's packaged PDFium build.
 
 Implement the selected engine as a narrow adapter:
 
