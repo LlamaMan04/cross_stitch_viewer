@@ -6,7 +6,13 @@ uint32_t pdf_eval_abi_version(void) { return PDF_EVAL_ABI_VERSION; }
 
 /* This slice provides inspection and engine-native page bounds only. */
 uint32_t pdf_eval_capabilities(void) {
+#ifdef PDF_EVAL_PDFIUM_TEXT
+  return PDF_EVAL_CAP_INSPECTION | PDF_EVAL_CAP_RAW_PAGE_BOUNDS | PDF_EVAL_CAP_TEXT | PDF_EVAL_CAP_PATHS;
+#elif defined(PDF_EVAL_MUPDF_TEXT) || defined(PDF_EVAL_POPPLER_TEXT)
+  return PDF_EVAL_CAP_INSPECTION | PDF_EVAL_CAP_RAW_PAGE_BOUNDS | PDF_EVAL_CAP_TEXT;
+#else
   return PDF_EVAL_CAP_INSPECTION | PDF_EVAL_CAP_RAW_PAGE_BOUNDS;
+#endif
 }
 
 /* Report ABI structure sizes so Dart can reject incompatible native layouts. */
@@ -34,11 +40,26 @@ pdf_eval_status pdf_eval_open_bounded(const uint8_t *bytes, size_t length, size_
 }
 
 /* Engine implementations must opt in before extraction can be used. */
+#ifdef PDF_EVAL_PDFIUM_TEXT
+pdf_eval_status pdf_eval_pdfium_extract(pdf_eval_document *document, int32_t page_index, size_t max_result_bytes, pdf_eval_page **out);
+#elif defined(PDF_EVAL_MUPDF_TEXT)
+pdf_eval_status pdf_eval_mupdf_extract(pdf_eval_document *document, int32_t page_index, size_t max_result_bytes, pdf_eval_page **out);
+#elif defined(PDF_EVAL_POPPLER_TEXT)
+pdf_eval_status pdf_eval_poppler_extract(pdf_eval_document *document, int32_t page_index, size_t max_result_bytes, pdf_eval_page **out);
+#endif
 pdf_eval_status pdf_eval_extract_page(pdf_eval_document *document, int32_t page_index, size_t max_result_bytes, pdf_eval_page **out) {
   if (!out) return PDF_EVAL_INVALID;
   *out = NULL;
   if (!document || page_index < 0 || !max_result_bytes) return PDF_EVAL_INVALID;
+#ifdef PDF_EVAL_PDFIUM_TEXT
+  return pdf_eval_pdfium_extract(document, page_index, max_result_bytes, out);
+#elif defined(PDF_EVAL_MUPDF_TEXT)
+  return pdf_eval_mupdf_extract(document, page_index, max_result_bytes, out);
+#elif defined(PDF_EVAL_POPPLER_TEXT)
+  return pdf_eval_poppler_extract(document, page_index, max_result_bytes, out);
+#else
   return PDF_EVAL_UNSUPPORTED;
+#endif
 }
 
 /* Rendering remains unavailable until engines implement bounded rendering. */

@@ -16,7 +16,7 @@ def main():
     library.pdf_eval_abi_version.restype = ctypes.c_uint32
     library.pdf_eval_capabilities.restype = ctypes.c_uint32
     assert library.pdf_eval_abi_version() == 2
-    assert library.pdf_eval_capabilities() == 3
+    assert library.pdf_eval_capabilities() & 3 == 3
     library.pdf_eval_initialize.restype = ctypes.c_int
     library.pdf_eval_open.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t, ctypes.POINTER(ctypes.c_void_p)]
     library.pdf_eval_open.restype = ctypes.c_int

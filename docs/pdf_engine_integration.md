@@ -95,8 +95,10 @@ verify the actual build and entry points rather than relying on defaults.
 `tools/pdf_engine_eval/native` contains an initial shared inspection ABI and
 engine-specific shims. MuPDF, Poppler and PDFium DLLs have passed an inspection smoke
 check. ABI version 2 defines owned page and raster transfer records with Dart
-copying and release support. The engines currently return `unsupported` for
-extraction and rendering, and report neither feature as available. The ABI
+copying and release support. All three expose bounded text evidence for a
+restricted unrotated-page profile; PDFium also exposes straight path evidence.
+MuPDF and Poppler do not advertise path evidence. All three return
+`unsupported` for rendering. The ABI
 does not yet implement cancellation, native processing budgets, coordinate
 normalization, or a complete capability report. It is not a production or
 parser adapter boundary.
@@ -139,7 +141,7 @@ for the DLL and dependency environment variables.
 | Encrypted pattern derivative | Rejected as encrypted | Rejected as encrypted | Rejected as encrypted |
 | Five valid pattern derivatives: expected page counts | Pass | Pass | Pass |
 | Truncated pattern derivative | Recovered, 4 pages | Recovered, 4 pages | Recovered, 4 pages |
-| Extraction and rendering | Unsupported | Unsupported | Unsupported |
+| Extraction and rendering at the time of this run | Unsupported | Unsupported | Unsupported |
 
 The rotated fixture has a raw PDF crop box of `[10, 20, 190, 110]` and a
 90-degree rotation. Its results demonstrate different raw coordinate
@@ -168,6 +170,17 @@ vector and raster quality remain unmeasured.
 XFA disabled and pass this narrow check. Its displayed rotated extent agrees
 with MuPDF on this fixture; its text, vector and raster quality remain
 unmeasured.
+
+After the inspection run, all three engines gained initial bounded text
+evidence for unrotated pages. An FFI fixture check extracted the `A` symbol
+from `vector_grid_text.pdf`, verified a result-memory limit, and observed an
+unsupported response for a rotated page. MuPDF returns character boxes and
+Poppler returns word boxes, so segmentation and box metrics differ. PDFium also
+extracted six straight grid lines and a transformed line; its path extraction
+rejects curves and nested forms. MuPDF and Poppler path extraction and all
+rendering remain unsupported. These extraction paths have not been evaluated on
+the local pattern corpus. Effective path clipping and image metadata are not
+established by this slice.
 
 No timing, peak memory, binary-size comparison, encryption coverage beyond this
 one case, native leak measurements, crash containment, or target-platform

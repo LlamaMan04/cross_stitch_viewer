@@ -2,6 +2,8 @@
 #include "poppler-document.h"
 #include "poppler-page.h"
 #include <climits>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -61,4 +63,53 @@ pdf_eval_status pdf_eval_page_bounds(pdf_eval_document *document, int page_index
     *left = bounds.left(); *top = bounds.top(); *right = bounds.right(); *bottom = bounds.bottom();
     return PDF_EVAL_OK;
   } catch (...) { return PDF_EVAL_INVALID; }
+}
+
+/* Extract Poppler word boxes on unrotated pages whose crop starts at the origin. */
+extern "C" pdf_eval_status pdf_eval_poppler_extract(pdf_eval_document *document, int32_t page_index, size_t max_result_bytes, pdf_eval_page **out) {
+  if (!document || !out || page_index < 0) return PDF_EVAL_INVALID;
+  *out = nullptr;
+  if (max_result_bytes < sizeof(pdf_eval_page)) return PDF_EVAL_LIMIT;
+  try {
+    std::unique_ptr<poppler::page> page(document->document->create_page(page_index));
+    if (!page) return PDF_EVAL_INVALID;
+    const auto box = page->page_rect();
+    if (page->orientation() != poppler::page::portrait || box.left() != 0 || box.top() != 0) return PDF_EVAL_UNSUPPORTED;
+    if (!std::isfinite(box.right()) || !std::isfinite(box.bottom()) || box.right() <= 0 || box.bottom() <= 0) return PDF_EVAL_INVALID;
+    auto words = page->text_list();
+    size_t used = sizeof(pdf_eval_page);
+    if (words.size() > (max_result_bytes - used) / sizeof(pdf_eval_text_span)) return PDF_EVAL_LIMIT;
+    used += words.size() * sizeof(pdf_eval_text_span);
+    std::unique_ptr<pdf_eval_page, decltype(&pdf_eval_page_free)> result(static_cast<pdf_eval_page *>(std::calloc(1, sizeof(pdf_eval_page))), pdf_eval_page_free);
+    if (!result) return PDF_EVAL_INTERNAL;
+    result->page_index = page_index;
+    result->bounds.right = box.right();
+    result->bounds.bottom = box.bottom();
+    if (!words.empty()) {
+      result->text_spans = static_cast<pdf_eval_text_span *>(std::calloc(words.size(), sizeof(pdf_eval_text_span)));
+      if (!result->text_spans) return PDF_EVAL_INTERNAL;
+    }
+    for (const auto &word : words) {
+      const auto bounds = word.bbox();
+      const auto text = word.text().to_utf8();
+      if (text.empty() || !std::isfinite(bounds.left()) || !std::isfinite(bounds.right()) || !std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || bounds.right() <= bounds.left() || bounds.bottom() <= bounds.top()) return PDF_EVAL_UNSUPPORTED;
+      /* A replacement character does not establish the source symbol. */
+      for (size_t i = 0; i + 2 < text.size(); ++i) {
+        if (static_cast<unsigned char>(text[i]) == 0xef && static_cast<unsigned char>(text[i + 1]) == 0xbf && static_cast<unsigned char>(text[i + 2]) == 0xbd) return PDF_EVAL_UNSUPPORTED;
+      }
+      if (text.size() > max_result_bytes - used) return PDF_EVAL_LIMIT;
+      auto &span = result->text_spans[result->text_count];
+      span.utf8 = static_cast<uint8_t *>(std::malloc(text.size()));
+      if (!span.utf8) return PDF_EVAL_INTERNAL;
+      std::memcpy(span.utf8, text.data(), text.size());
+      span.utf8_length = text.size();
+      span.bounds.left = bounds.left(); span.bounds.top = bounds.top();
+      span.bounds.right = bounds.right(); span.bounds.bottom = bounds.bottom();
+      result->text_count++;
+      used += text.size();
+    }
+    *out = result.release();
+    return PDF_EVAL_OK;
+  } catch (const std::bad_alloc &) { return PDF_EVAL_INTERNAL; }
+    catch (...) { return PDF_EVAL_INVALID; }
 }

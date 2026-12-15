@@ -7,6 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
 
 import 'blank_pdf_fixture.dart';
+import 'curve_pdf_fixture.dart';
 import 'native_inspection.dart';
 
 /// Enables explicit dependency directories within this short-lived process.
@@ -75,15 +76,26 @@ void main(List<String> args) {
       4,
       () => engine.inspect(source, maxSourceBytes: source.length - 1),
     );
-    // No engine advertises extraction or rendering yet; do not invent data.
-    expectStatus(
-      5,
-      () => engine.extract(
+    // An engine without text extraction must report it as unsupported.
+    if ((engine.capabilities & 4) == 0) {
+      expectStatus(
+        5,
+        () => engine.extract(
+          source,
+          maxSourceBytes: source.length,
+          maxResultBytes: 4096,
+        ),
+      );
+    } else {
+      final page = engine.extract(
         source,
         maxSourceBytes: source.length,
         maxResultBytes: 4096,
-      ),
-    );
+      );
+      if (page.pageIndex != 0 || page.textSpans.isNotEmpty) {
+        throw StateError('Unexpected blank page evidence.');
+      }
+    }
     expectStatus(
       5,
       () => engine.render(
@@ -106,12 +118,93 @@ void main(List<String> args) {
         vectorResult.bounds != (0.0, 0.0, 100.0, 100.0)) {
       throw StateError('Unexpected vector fixture page bounds.');
     }
+    if ((engine.capabilities & 4) != 0) {
+      final page = engine.extract(
+        vector,
+        maxSourceBytes: vector.length,
+        maxResultBytes: 4096,
+      );
+      if (page.textSpans.length != 1 || page.textSpans.single.text != 'A') {
+        throw StateError('Unexpected vector fixture text.');
+      }
+      final symbol = page.textSpans.single.bounds;
+      if (symbol.left < 19 ||
+          symbol.right > 30 ||
+          symbol.top < 70 ||
+          symbol.bottom > 88) {
+        throw StateError('Unexpected vector fixture symbol geometry: ${symbol.left}, ${symbol.top}, ${symbol.right}, ${symbol.bottom}.');
+      }
+      if ((engine.capabilities & 8) != 0) {
+        if (page.paths.length != 6 ||
+            page.paths.any(
+              (path) =>
+                  path.commands.length != 2 ||
+                  path.commands.first.operation != 'move' ||
+                  path.commands.last.operation != 'line',
+            )) {
+          throw StateError('Unexpected native grid line evidence.');
+        }
+        final first = page.paths.first.commands;
+        if (first[0].coordinates[0] != 10 ||
+            first[0].coordinates[1] != 90 ||
+            first[1].coordinates[0] != 70 ||
+            first[1].coordinates[1] != 90) {
+          throw StateError('Unexpected native grid line coordinates.');
+        }
+      }
+      expectStatus(
+        4,
+        () => engine.extract(
+          vector,
+          maxSourceBytes: vector.length,
+          maxResultBytes: 1,
+        ),
+      );
+      if ((engine.capabilities & 8) != 0) {
+        final curve = curvePdfFixture();
+        expectStatus(
+          5,
+          () => engine.extract(
+            curve,
+            maxSourceBytes: curve.length,
+            maxResultBytes: 4096,
+          ),
+        );
+        final transformed = transformedLinePdfFixture();
+        final transformedPage = engine.extract(
+          transformed,
+          maxSourceBytes: transformed.length,
+          maxResultBytes: 4096,
+        );
+        if (transformedPage.paths.length != 1 ||
+            transformedPage.paths.single.commands.length != 2) {
+          throw StateError('Unexpected transformed path.');
+        }
+        final commands = transformedPage.paths.single.commands;
+        if (commands.first.coordinates[0] != 25 ||
+            commands.first.coordinates[1] != 73 ||
+            commands.last.coordinates[0] != 45 ||
+            commands.last.coordinates[1] != 73) {
+          throw StateError('Native path transform was not preserved.');
+        }
+      }
+    }
     final rotated = File('test/parser/engine_fixtures/rotated_crop.pdf')
         .readAsBytesSync();
     final rotatedResult = engine.inspect(
       rotated,
       maxSourceBytes: rotated.length,
     );
+    if ((engine.capabilities & 4) != 0) {
+      expectStatus(
+        5,
+        () => engine.extract(
+          rotated,
+          maxSourceBytes: rotated.length,
+          maxResultBytes: 4096,
+        ),
+      );
+    }
     final (left, top, right, bottom) = rotatedResult.bounds;
     stdout.writeln('rotated_crop raw page bounds: ${rotatedResult.bounds}');
     // Current bounds are raw engine output, not normalized page-box metadata.

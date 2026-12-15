@@ -1,9 +1,10 @@
 # Evaluation inspection ABI
 
 This experimental boundary supports initialization, source open, page count,
-engine-reported page bounds and close. It does not implement extraction,
-rendering, resource budgets, cancellation, complete encryption detection, or
-the parser's normalized page coordinates. It must not be used for imports.
+engine-reported page bounds, close, restricted text extraction on all three
+engines, and restricted PDFium path extraction. It does not implement rendering, native resource budgets,
+cancellation, complete encryption detection, or fully normalized coordinates.
+It must not be used for imports.
 Calls and process-wide initialization must be serialized; close every document
 before shutdown. Run untrusted inputs in an appropriately contained process.
 
@@ -25,9 +26,19 @@ and color-space strings are length-delimited UTF-8. Producers must separately
 allocate the result and each non-null nested pointer with the DLL's C
 allocator. Callers must serialize initialization, operations and shutdown.
 
-The three current boundaries return `PDF_EVAL_UNSUPPORTED` for extraction and
-rendering and advertise neither capability. The record definitions and copying
-code prepare the connection; they do not themselves extract or render a PDF.
+The PDFium boundary advertises text and path evidence for an initial restricted
+profile: unrotated pages with mapped Unicode, nonempty character bounds, and
+only straight native path segments. Rotated pages, invalid or unmapped character
+geometry, curves, and nested forms return `PDF_EVAL_UNSUPPORTED`. PDFium
+reports effective path clipping as unknown, and image metadata is omitted.
+MuPDF and Poppler expose text evidence only for unrotated pages; Poppler also
+requires a crop box starting at the PDF origin. MuPDF returns character boxes
+with inferred spaces disabled; Poppler returns word boxes, so its segmentation
+and bounding boxes differ. Neither boundary exposes vector paths or embedded
+image metadata. All three return unsupported for rendering. Text or paths left
+empty when their capability is absent must not be treated as confirmed absence.
+These capabilities provide transient evidence; they do not detect grids or
+classify symbols into stitches.
 Native calls cannot be interrupted during a blocking engine operation and the
 source byte ceiling does not enforce decompression or memory ceilings.
 
@@ -57,9 +68,10 @@ On Windows the runner locates Flutter's `dart.bat` on PATH and uses its cached
 `dart.exe`; set `PDF_EVAL_DART_EXECUTABLE` to an absolute `dart.exe` path for a
 different SDK layout.
 
-These Dart checks exercise only the inspection ABI. They do not implement the
-`PdfEngine` interface or validate rendering, text extraction, encryption
-coverage, native resource ceilings, or cross-platform builds.
+These Dart checks exercise inspection and the restricted extraction
+case. They do not implement the `PdfEngine` interface or validate rendering,
+general extraction fidelity, encryption coverage, native resource ceilings,
+or cross-platform builds.
 Set `PDF_EVAL_PATTERN_MANIFEST` to the local derived corpus manifest to include
 the user's pattern-derived cases; see `docs/parser_fixture_corpus.md`.
 They also open the synthetic vector, rotated-crop and truncated fixtures. The
