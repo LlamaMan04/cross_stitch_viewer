@@ -38,7 +38,7 @@ void main() {
         // A fresh process prevents native DLL name collisions with Flutter itself.
         final result = await Process.run(await _dartExecutable(), [
           'run',
-          'test/parser/support/native_inspection_runner.dart',
+          'tools/pdf_engine_eval/native/native_inspection_runner.dart',
           path!,
         ]);
         expect(

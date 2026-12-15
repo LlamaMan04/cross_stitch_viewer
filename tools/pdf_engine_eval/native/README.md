@@ -61,7 +61,11 @@ behavior on malformed, encrypted, rotated, or resource-intensive documents.
 The Dart FFI inspection evaluation is opt-in. Set `PDF_EVAL_MUPDF_DLL`,
 `PDF_EVAL_POPPLER_DLL`, and/or `PDF_EVAL_PDFIUM_DLL` to absolute paths of the
 corresponding built DLLs, then run
-`flutter test test/parser/native_engine_inspection_test.dart`. Unset variables
+`flutter test tools/pdf_engine_eval/native/native_engine_inspection_test.dart`.
+The shim's Dart memory-copy tests can be run with
+`flutter test tools/pdf_engine_eval/native/native_evidence_test.dart`. These
+evaluation tests exercise the experimental ABI, not the future plugin adapter.
+Unset variables
 are reported as skipped tests. On Windows, set `PDF_EVAL_DLL_DIRS` to a
 semicolon-separated list of absolute dependency directories; include the
 PDFium output directory, Poppler core and C++ output directories, and the

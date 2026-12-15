@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'package:ffi/ffi.dart';
 import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
 
-import 'blank_pdf_fixture.dart';
+import '../../../test/parser/support/blank_pdf_fixture.dart';
 import 'curve_pdf_fixture.dart';
 import 'native_inspection.dart';
 

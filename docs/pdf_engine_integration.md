@@ -123,7 +123,7 @@ must not be placed in redacted reports.
 These are observations from the pinned local Windows x64 builds, not an engine
 selection or a measure of full pattern-parsing accuracy. Each DLL was exercised
 in a separate Dart process with ABI version 2 using
-`test/parser/support/native_inspection_runner.dart` and the local derived
+`tools/pdf_engine_eval/native/native_inspection_runner.dart` and the local derived
 pattern manifest. The runner checks the ABI and structure sizes, initializes
 the engine, opens the input under a source-byte limit, reads the page count and
 page 0 bounds, and closes the document. It also checks invalid input, an invalid

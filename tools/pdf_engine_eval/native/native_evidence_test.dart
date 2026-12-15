@@ -3,7 +3,7 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/native_evidence.dart';
+import 'native_evidence.dart';
 
 /// Populates a valid page-space rectangle for native evidence tests.
 void _setRect(NativeRect rect) {
