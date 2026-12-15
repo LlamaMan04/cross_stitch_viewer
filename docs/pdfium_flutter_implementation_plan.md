@@ -11,7 +11,9 @@ complete import pipeline. Keep `PatternDocument` and user progress independent.
 
 Current state: `lib/parser/interfaces/pdf_engine.dart` defines inspection,
 page extraction and region rendering; `ParserCoordinator` uses an injected
-engine and review builder. Only fake implementations are production-facing.
+engine and review builder. `pdfium_flutter` 0.4.4 is pinned and its native
+library has passed a Windows x64 loading smoke test, but no production PDFium
+adapter is implemented. Fake engines support the parser tests.
 The ABI shims in `tools/pdf_engine_eval/native` and their Dart test support are
 evaluation code, not a production adapter. Existing Windows evaluation results
 describe a separately built PDFium, not the plugin's bundled binary.
@@ -37,17 +39,18 @@ content never enter persisted pattern/progress data or redacted reports.
 
 ## Phase 1: pin and validate the dependency
 
-Status and evidence: [phase 1 validation](pdfium_phase1_validation.md). The
-dependency is pinned, but the cross-platform and security exit gates remain open.
+Status and evidence: [phase 1 validation](pdfium_phase1_validation.md).
+Dependency resolution, a Windows x64 native loading smoke test, a Windows x64
+release build and an Android release APK build have passed on the recorded
+host. Cross-platform loading, clean builds, and security, licensing and
+reproducibility exit gates remain open.
 
-1. Record the installed Flutter/Dart versions and each platform's deployment
-   targets. Select an exact `pdfium_flutter` release and compatible transitive
-   dependencies; 0.4.4 requires Dart 3.14 / Flutter 3.50, whereas the current
-   SDK constraint permits Dart 3.13.7. If the installed SDK is older, evaluate
-   a compatible 0.4.3 release or explicitly upgrade the toolchain. Do not assume
-   either option resolves without checking. Record the lockfile and exact native
-   binary versions, architecture, download origin, hashes, build flags and
-   licenses per platform, including transitive native dependencies.
+1. The project now requires Dart 3.14 / Flutter 3.50 and resolves the exact
+   `pdfium_flutter` 0.4.4 release with `pdfium_dart` 0.4.4 in the lockfile.
+   Complete the per-platform inventory of native binary versions, architectures,
+   download origins, hashes, build flags and licenses, including transitive
+   native dependencies; the validation record distinguishes known details from
+   unverified ones.
 2. Verify Flutter native-assets support, C toolchain, network access during
    builds, iOS/macOS minimum versions, CocoaPods/SwiftPM, and CI caching. Prove
    clean Android, iOS, Windows, macOS and Linux builds on appropriate hosts;
@@ -175,8 +178,8 @@ rotated golden fixtures; a crop cannot allocate beyond the enforced budget.
    facade. Do not enable a user-facing import success flow until recognition,
    review and validation are implemented. Preserve the fake engine injection
    and existing domain/persistence separation.
-5. Update `docs/parser_plan.md` and `docs/pdf_engine_integration.md` with the
-   decision and evidence; retain earlier comparison results as historical data.
+5. Update `docs/parser_plan.md` and `docs/pdfium_phase1_validation.md` with
+   integration results; retain earlier comparison results as historical data.
    Remove or retire the experimental PDFium shim only after the plugin adapter
    provides equivalent coverage and its remaining evaluation value is assessed.
 
@@ -193,6 +196,6 @@ requires elevated permissions for every Flutter and Dart CLI invocation.
 - Unsupported or uncertain content produces a typed failure or explicit
   omission; it never silently produces a trusted empty result or invented stitch.
 - Engine integration does not by itself imply end-to-end PDF import is complete.
-- SDK version choice, exact binary flags, empty-password encryption detection,
+- Exact binary flags, empty-password encryption detection,
   page-level omissions, mobile process isolation and all-target CI are explicit
   implementation gates, not assumed solved by choosing the plugin.

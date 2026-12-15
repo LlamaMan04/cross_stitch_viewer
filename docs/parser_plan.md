@@ -187,7 +187,9 @@ complete parsing pipeline.
    chosen engines and platform boundaries can measure and enforce, and make
    supported limits configurable only within application-approved ceilings.
 6. Create `test/parser/` with fake engines and deterministic source-evidence
-   builders. Unit tests must not require native engines, OCR models, or a UI.
+   builders. Keep fake-engine contract tests runnable without native engines,
+   OCR models, or a UI. The separate PDFium dependency smoke test requires its
+   native library and is also included in the full test suite.
 7. Add a fixture manifest that labels each fixture's license, source modality,
    expected profile support, dimensions, legend mappings, joins, selected cells,
    and expected diagnostics.
@@ -197,9 +199,13 @@ evidence, supports cancellation, and has no Flutter widget dependency.
 
 ## Phase 1 — PDF engine evaluation and portable adapter
 
-PDFium through `pdfium_flutter` is the selected native engine integration.
-Follow the detailed [PDFium implementation plan](pdfium_flutter_implementation_plan.md),
-including its platform, feature, safety and licensing validation gates. Existing
+PDFium through `pdfium_flutter` is the selected native engine integration. The
+project pins version 0.4.4, and dependency resolution, Windows x64 native loading
+and release builds for Windows x64 and Android have been checked on one host.
+The [validation record](pdfium_phase1_validation.md) identifies the remaining
+platform, feature, safety and licensing gates. There is no production PDFium
+adapter or end-to-end import pipeline yet. Follow the detailed
+[PDFium implementation plan](pdfium_flutter_implementation_plan.md). Existing
 PDFium, MuPDF and Poppler evaluation results remain historical comparisons;
 they do not establish the behavior of the plugin's packaged PDFium build.
 

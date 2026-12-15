@@ -8,8 +8,12 @@ The current viewer slice includes a local pattern library, built-in sparse, dens
 
 ### Prerequisites
 
-- Flutter SDK with Dart 3.13.7 or newer.
+- Flutter 3.50 or newer with Dart 3.14 or newer.
 - A configured Flutter target, such as an Android emulator, iOS simulator, desktop host, or connected device.
+- A platform C toolchain for PDFium's native build hook and network access to
+  resolve packages and download uncached native artifacts. See the
+  [PDFium validation record](docs/pdfium_phase1_validation.md) for platform
+  support and outstanding release checks.
 
 ### Install and run
 
@@ -34,7 +38,9 @@ The **Import pattern** action is currently a placeholder for the planned import 
 
 The project is a Flutter/Dart application using the following main dependencies:
 
-- Flutter SDK and Dart SDK `^3.13.7`.
+- Flutter SDK `>=3.50.0` and Dart SDK `^3.14.0`.
+- `pdfium_flutter` 0.4.4 for the selected native PDF engine dependency; the
+  production PDF adapter and import pipeline are still planned.
 - Drift `^2.31.0` for typed SQLite persistence and migrations.
 - `sqlite3_flutter_libs` for bundled SQLite libraries on Flutter targets.
 - `path` and `path_provider` for locating the application database.
@@ -49,6 +55,11 @@ dart format .
 flutter build windows
 flutter build apk
 ```
+
+The test suite includes a PDFium native-library loading smoke test. Its native
+assets must be available on the test host; fake-engine parser tests can be run
+separately. Build and validation results are recorded in the
+[PDFium validation record](docs/pdfium_phase1_validation.md).
 
 ## Project Structure
 

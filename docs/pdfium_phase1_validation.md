@@ -1,9 +1,9 @@
 # PDFium dependency validation
 
-Status: **phase 1 remains open**. Dependency resolution and Windows x64 loading
-have been verified; release approval requires the outstanding platform, security,
-licensing, and reproducibility checks below. This is not an adapter or an import
-feature.
+Status: **phase 1 remains open**. Dependency resolution, Windows x64 loading,
+and Windows x64 and Android release builds have been verified on the host below;
+the outstanding platform, security, licensing, and reproducibility checks remain
+release gates. This is not an adapter or an import feature.
 
 ## Selection and host
 
@@ -14,6 +14,20 @@ Dart 3.14.3, Windows 11 x64, Visual Studio Community 2026 18.12.0 and Windows
 SDK 10.0.28000.0. Flutter reported native assets and SwiftPM enabled, Android SDK
 36.0.0 and available network resources. Resolution succeeded. The native hook
 requires a C compiler even when process coordination is disabled.
+
+## Validation performed
+
+On the recorded host, `flutter pub get`, `flutter analyze`, the PDFium native
+loading smoke test, and the full `flutter test` suite passed. The full suite
+reported 183 passing tests. `flutter build windows` and a standalone
+`flutter build apk` succeeded. These were not clean-host builds and the Android
+APK was not tested on a device.
+
+`dart format .` failed while traversing a path in the existing local
+`third_party/pdf_engines` checkout. Formatting the new smoke test directly
+with `dart format test/parser/pdfium_dependency_smoke_test.dart` succeeded.
+All Flutter and Dart commands were run with the elevated permissions required
+by repository policy.
 
 ## Target matrix
 
@@ -49,7 +63,7 @@ and checks each downloaded archive against the SHA-256 values in its
 are below; they are upstream expectations, not independent verification of
 every archive or of a reused hook cache.
 
-| Archive suffix (`pdfium-…​.tgz`) | SHA-256 |
+| Archive suffix (`pdfium-<suffix>.tgz`) | SHA-256 |
 | --- | --- |
 | android-arm | ac4ac5319ded88ba5d885747a6b2641e7f712c9797de0770465104abe4dbf7da |
 | android-arm64 | 0495e57163429937caaee1bdd9b07924a7098dbd51d1b97645d124e349f097b4 |
