@@ -37,6 +37,9 @@ content never enter persisted pattern/progress data or redacted reports.
 
 ## Phase 1: pin and validate the dependency
 
+Status and evidence: [phase 1 validation](pdfium_phase1_validation.md). The
+dependency is pinned, but the cross-platform and security exit gates remain open.
+
 1. Record the installed Flutter/Dart versions and each platform's deployment
    targets. Select an exact `pdfium_flutter` release and compatible transitive
    dependencies; 0.4.4 requires Dart 3.14 / Flutter 3.50, whereas the current
