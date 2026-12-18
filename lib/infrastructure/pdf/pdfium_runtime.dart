@@ -9,6 +9,9 @@ import 'package:pdfium_flutter/pdfium_flutter.dart';
 import '../../parser/interfaces/pdf_engine.dart';
 import '../../parser/models/parser_progress.dart';
 
+/// Redacted failure values sent by the worker.
+enum _WorkerFailure { encrypted, malformed, worker }
+
 /// A disposable worker for the process-owned PDFium library.
 ///
 /// All PDFium users in the process must participate in the package gate and
@@ -130,9 +133,9 @@ class PdfiumRuntime {
         if (value is int && value >= 0) {
           result.complete(value);
         } else {
-          final kind = value == 'encrypted'
+          final kind = value == _WorkerFailure.encrypted
               ? PdfEngineFailureKind.encrypted
-              : value == 'malformed'
+              : value == _WorkerFailure.malformed
               ? PdfEngineFailureKind.malformed
               : PdfEngineFailureKind.workerFailure;
           throw PdfEngineException(kind);
@@ -172,7 +175,7 @@ void _pdfiumWorker(SendPort replies) {
   commands.listen((message) {
     final request = message as List;
     final id = request[0] as int;
-    Object result = 'worker';
+    Object result = _WorkerFailure.worker;
     try {
       final bytes = (request[1] as TransferableTypedData)
           .materialize()
@@ -192,8 +195,8 @@ void _pdfiumWorker(SendPort replies) {
           );
           if (document == nullptr) {
             result = pdfium.FPDF_GetLastError() == FPDF_ERR_PASSWORD
-                ? 'encrypted'
-                : 'malformed';
+                ? _WorkerFailure.encrypted
+                : _WorkerFailure.malformed;
           } else {
             try {
               result = pdfium.FPDF_GetPageCount(document);
@@ -208,7 +211,7 @@ void _pdfiumWorker(SendPort replies) {
         PdfiumProcessGate.release();
       }
     } catch (_) {
-      result = 'worker';
+      result = _WorkerFailure.worker;
     }
     replies.send([id, result]);
   });

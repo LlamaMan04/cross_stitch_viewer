@@ -63,6 +63,11 @@ class ParseJobContext {
   /// Last completed stage, retained for cancellation results.
   ParseStage? lastCompletedStage;
 
+  /// Stops cooperative pipeline work when cancellation has been requested.
+  void checkCancellation() {
+    if (cancellationToken.isCancelled) throw const ParseOperationCancelled();
+  }
+
   /// Records a completed stage and emits its progress event.
   void completeStage(ParseStage stage) {
     lastCompletedStage = stage;

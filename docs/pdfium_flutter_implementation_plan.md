@@ -90,6 +90,15 @@ Completed work in the current implementation:
   process claim, and closes each loaded document and native input buffer before
   replying. Runtime disposal waits for active work and stops the isolate without
   destroying the process-owned library.
+- Shared-gate coordination is verified for the pinned `pdfium_dart` 0.4.4:
+  its gate uses native process-wide state, and its package test confirms that
+  an initialization claim is shared across isolates. The production runtime is
+  the only production PDFium consumer currently found in this repository. Any
+  future PDFium consumer, including another engine or isolate, must enable and
+  acquire this same gate around native calls and initialization; direct native
+  calls outside the gate are not coordinated. The standalone dependency smoke
+  test currently initializes and destroys PDFium directly and is only safe when
+  run without concurrent PDFium consumers.
 - `PdfiumEngine.inspect` enforces source-byte and page-count limits and reports
   encryption as unknown. Stable redacted failure categories cover malformed,
   encrypted, resource-limit and worker failures.

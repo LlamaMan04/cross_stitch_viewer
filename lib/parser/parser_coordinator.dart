@@ -36,9 +36,7 @@ class ParserCoordinator {
 
     // Check elapsed budgets and cancellation at each operation boundary.
     void check() {
-      if (context.cancellationToken.isCancelled) {
-        throw const ParseOperationCancelled();
-      }
+      context.checkCancellation();
       if (job.elapsed > options.limits.jobTime ||
           stage.elapsed > options.limits.stageTime) {
         throw const ParserInputException(ParserFailureKind.resourceLimit);
@@ -89,6 +87,7 @@ class ParserCoordinator {
     }
     timings[ParseStage.extraction] = stage.elapsed;
     context.completeStage(ParseStage.extraction);
+    check();
     stage.reset();
     check();
     final result = await buildReview(
