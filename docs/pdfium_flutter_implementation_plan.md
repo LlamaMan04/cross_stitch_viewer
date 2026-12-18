@@ -41,7 +41,9 @@ content never enter persisted pattern/progress data or redacted reports.
 
 ## Phase 1: pin and validate the dependency — completed for current scope
 
-Status and evidence: [phase 1 validation](pdfium_phase1_validation.md).
+Status and available evidence are recorded in this section. A separate phase 1
+validation record is not currently checked into the repository; the evidence
+below is the status summary available here.
 Dependency resolution, a Windows x64 native loading smoke test, a Windows x64
 release build and an Android release APK build passed on the recorded host.
 This completes phase 1 for the current project plan. Broader platform, security,
@@ -283,7 +285,7 @@ rotated golden fixtures; a crop cannot allocate beyond the enforced budget.
    facade. Do not enable a user-facing import success flow until recognition,
    review and validation are implemented. Preserve the fake engine injection
    and existing domain/persistence separation.
-5. Update `docs/parser_plan.md` and `docs/pdfium_phase1_validation.md` with
+5. Update `docs/parser_plan.md` and this plan's phase 1 status summary with
    integration results; retain earlier comparison results as historical data.
    Remove or retire the experimental PDFium shim only after the plugin adapter
    provides equivalent coverage and its remaining evaluation value is assessed.

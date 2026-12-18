@@ -202,12 +202,14 @@ evidence, supports cancellation, and has no Flutter widget dependency.
 PDFium through `pdfium_flutter` is the selected native engine integration. The
 project pins version 0.4.4, and dependency resolution, Windows x64 native loading
 and release builds for Windows x64 and Android have been checked on one host.
-The [validation record](pdfium_phase1_validation.md) identifies the remaining
-platform, feature, safety and licensing gates. There is no production PDFium
-adapter or end-to-end import pipeline yet. Follow the detailed
-[PDFium implementation plan](pdfium_flutter_implementation_plan.md). Existing
-PDFium, MuPDF and Poppler evaluation results remain historical comparisons;
-they do not establish the behavior of the plugin's packaged PDFium build.
+The [PDFium implementation plan](pdfium_flutter_implementation_plan.md) records
+the phase 1 validation evidence available in this repository and the remaining platform, feature,
+safety and licensing gates. A production adapter now supports inspection only;
+page extraction, region rendering, a separate worker process, and end-to-end
+import remain outstanding. Follow the detailed
+[PDFium implementation plan](pdfium_flutter_implementation_plan.md). Earlier
+PDFium, MuPDF and Poppler comparisons remain historical; they do not establish
+the behavior of the plugin's packaged PDFium build.
 
 Implement the selected engine as a narrow adapter:
 
