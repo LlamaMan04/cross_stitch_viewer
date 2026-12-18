@@ -8,6 +8,8 @@ import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
 import 'package:stitch_scope/parser/models/parser_options.dart';
 import 'package:stitch_scope/parser/models/parser_progress.dart';
 
+import 'support/pdfium_test_worker.dart';
+
 /// Tests source policy against the actual native worker.
 void main() {
   test(
@@ -30,11 +32,7 @@ void main() {
       );
       final runtime = PdfiumRuntime(
         maxSourceBytes: bytes.length + 1,
-        workerExecutable: Platform.isWindows
-            ? File('build/windows/x64/runner/Release/pdfium_worker.exe')
-                  .absolute
-                  .path
-            : null,
+        workerExecutable: pdfiumTestWorker(),
       );
       final engine = PdfiumEngine(runtime);
       try {

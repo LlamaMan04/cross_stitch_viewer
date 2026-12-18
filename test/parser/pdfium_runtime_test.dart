@@ -6,15 +6,15 @@ import 'package:stitch_scope/infrastructure/pdf/pdfium_runtime.dart';
 import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
 import 'package:stitch_scope/parser/models/parser_progress.dart';
 
+import 'support/pdfium_test_worker.dart';
+
 /// Exercises process initialization across disposable worker instances.
 void main() {
   // Flutter's test runner is outside the application bundle.
-  final worker = Platform.isWindows
-      ? File('build/windows/x64/runner/Release/pdfium_worker.exe').absolute.path
-      : null;
+  final worker = pdfiumTestWorker();
 
-  test('missing Windows helper produces a redacted worker failure', () async {
-    if (!Platform.isWindows) return;
+  test('missing helper produces a redacted worker failure', () async {
+    if (!Platform.isWindows && !Platform.isLinux) return;
     final runtime = PdfiumRuntime(
       maxSourceBytes: 10,
       workerExecutable: File('missing_pdfium_worker.exe').absolute.path,

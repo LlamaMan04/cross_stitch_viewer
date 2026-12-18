@@ -13,10 +13,10 @@ import '../../parser/models/parser_progress.dart';
 /// Redacted failure values sent by the worker.
 enum _WorkerFailure { encrypted, malformed, worker }
 
-/// A disposable worker for the process-owned PDFium library.
+/// A disposable worker for PDFium inspection.
 ///
-/// All PDFium users in the process must participate in the package gate and
-/// must leave the library initialized until process termination.
+/// Isolate-based PDFium users must participate in the package gate and leave
+/// the library initialized until process termination.
 class PdfiumRuntime {
   /// Creates a worker with an upper bound on accepted source bytes.
   PdfiumRuntime({required this.maxSourceBytes, this.workerExecutable}) {
@@ -122,7 +122,7 @@ class PdfiumRuntime {
     _tail = _tail.then((_) async {
       try {
         if (cancellation.isCancelled) throw const ParseOperationCancelled();
-        if (Platform.isWindows) {
+        if (Platform.isWindows || Platform.isLinux) {
           final value = await _processPageCount(copy);
           if (cancellation.isCancelled) throw const ParseOperationCancelled();
           result.complete(value);
@@ -167,7 +167,7 @@ class PdfiumRuntime {
   /// Whether a request already owns the bounded worker queue.
   bool _busy = false;
 
-  /// Runs one inspection in a fresh Windows process and reaps it on every path.
+  /// Runs one inspection in a fresh process and reaps it on every path.
   Future<int> _processPageCount(Uint8List bytes) async {
     if (bytes.length > 256 * 1024 * 1024) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
@@ -175,7 +175,7 @@ class PdfiumRuntime {
     final executable =
         workerExecutable ??
         File(Platform.resolvedExecutable).parent.uri
-            .resolve('pdfium_worker.exe')
+            .resolve(Platform.isWindows ? 'pdfium_worker.exe' : 'pdfium_worker')
             .toFilePath();
     if (!File(executable).isAbsolute) {
       throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
