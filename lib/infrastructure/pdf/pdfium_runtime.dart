@@ -13,14 +13,77 @@ import '../../parser/models/parser_progress.dart';
 /// Redacted failure values sent by the worker.
 enum _WorkerFailure { encrypted, malformed, worker }
 
+/// Deadlines and cancellation for one disposable process job.
+class _WorkerDeadline {
+  /// Starts the startup and overall job clocks.
+  _WorkerDeadline(
+    CancellationToken cancellation,
+    Duration startup,
+    Duration job,
+  ) {
+    _job = Timer(job, _timeout);
+    _phase = Timer(startup, _timeout);
+    cancellation.whenCancelled.then((_) {
+      if (!_aborted.isCompleted) {
+        _aborted.complete(const ParseOperationCancelled());
+      }
+    });
+  }
+
+  /// The first cancellation or deadline to occur.
+  final Completer<Object> _aborted = Completer<Object>();
+
+  /// Timer for the current startup or operation phase.
+  late Timer _phase;
+
+  /// Timer for the entire process job.
+  late Timer _job;
+
+  /// Signals a resource limit without exposing process details.
+  void _timeout() {
+    if (!_aborted.isCompleted) {
+      _aborted.complete(
+        const PdfEngineException(PdfEngineFailureKind.resourceLimit),
+      );
+    }
+  }
+
+  /// Replaces the startup clock with the operation clock.
+  void startOperation(Duration duration) {
+    _phase.cancel();
+    _phase = Timer(duration, _timeout);
+  }
+
+  /// Races an asynchronous step against cancellation and deadlines.
+  Future<T> guard<T>(Future<T> operation) => Future.any<T>([
+    operation,
+    _aborted.future.then<T>((error) => throw error),
+  ]);
+
+  /// Releases timers after the worker has finished.
+  void dispose() {
+    _phase.cancel();
+    _job.cancel();
+  }
+}
+
 /// A disposable worker for PDFium inspection.
 ///
 /// Isolate-based PDFium users must participate in the package gate and leave
 /// the library initialized until process termination.
 class PdfiumRuntime {
   /// Creates a worker with an upper bound on accepted source bytes.
-  PdfiumRuntime({required this.maxSourceBytes, this.workerExecutable}) {
+  PdfiumRuntime({
+    required this.maxSourceBytes,
+    this.workerExecutable,
+    this.workerArguments = const [],
+    this.startupTimeout = const Duration(seconds: 15),
+    this.shutdownGrace = const Duration(milliseconds: 250),
+  }) {
     if (maxSourceBytes <= 0) throw ArgumentError.value(maxSourceBytes);
+    if (startupTimeout <= Duration.zero || shutdownGrace < Duration.zero) {
+      throw ArgumentError('Invalid worker timing policy.');
+    }
   }
 
   /// Largest request accepted before copying or allocating native memory.
@@ -28,6 +91,15 @@ class PdfiumRuntime {
 
   /// Optional absolute helper path, primarily for integration tests.
   final String? workerExecutable;
+
+  /// Arguments for a custom helper, used by the process test harness.
+  final List<String> workerArguments;
+
+  /// Maximum time to launch a process and receive its handshake.
+  final Duration startupTimeout;
+
+  /// Time allowed for natural exit before forcing termination.
+  final Duration shutdownGrace;
 
   /// Serializes requests and ensures close waits for active work.
   Future<void> _tail = Future.value();
@@ -99,7 +171,15 @@ class PdfiumRuntime {
   /// Opens a source for one operation and returns its page count.
   ///
   /// A successful open does not establish that the source is unencrypted.
-  Future<int> pageCount(Uint8List bytes, CancellationToken cancellation) {
+  Future<int> pageCount(
+    Uint8List bytes,
+    CancellationToken cancellation, {
+    Duration operationTimeout = const Duration(minutes: 30),
+    Duration jobTimeout = const Duration(hours: 2),
+  }) {
+    if (operationTimeout <= Duration.zero || jobTimeout <= Duration.zero) {
+      return Future.error(ArgumentError('Invalid worker deadline.'));
+    }
     if (_closed) {
       return Future.error(
         const PdfEngineException(PdfEngineFailureKind.workerFailure),
@@ -123,7 +203,12 @@ class PdfiumRuntime {
       try {
         if (cancellation.isCancelled) throw const ParseOperationCancelled();
         if (Platform.isWindows || Platform.isLinux) {
-          final value = await _processPageCount(copy);
+          final value = await _processPageCount(
+            copy,
+            cancellation,
+            operationTimeout,
+            jobTimeout,
+          );
           if (cancellation.isCancelled) throw const ParseOperationCancelled();
           result.complete(value);
           return;
@@ -168,7 +253,12 @@ class PdfiumRuntime {
   bool _busy = false;
 
   /// Runs one inspection in a fresh process and reaps it on every path.
-  Future<int> _processPageCount(Uint8List bytes) async {
+  Future<int> _processPageCount(
+    Uint8List bytes,
+    CancellationToken cancellation,
+    Duration operationTimeout,
+    Duration jobTimeout,
+  ) async {
     if (bytes.length > 256 * 1024 * 1024) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
     }
@@ -180,21 +270,75 @@ class PdfiumRuntime {
     if (!File(executable).isAbsolute) {
       throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
     }
-    final process = await Process.start(executable, const []);
+    final deadline = _WorkerDeadline(cancellation, startupTimeout, jobTimeout);
+    final started = Process.start(executable, workerArguments);
+    late final Process process;
+    try {
+      process = await deadline.guard(started);
+    } catch (_) {
+      // If spawning completes after cancellation, dispose of the late child.
+      unawaited(
+        started.then((child) async {
+          // A late child has no normal pipe listeners, so drain both outputs.
+          final pipes = Future.wait([
+            child.stdout.drain<void>(),
+            child.stderr.drain<void>(),
+            child.stdin.done,
+          ]).then<void>((_) {}, onError: (Object _) {});
+          try {
+            await _stopProcess(child);
+          } finally {
+            await pipes;
+          }
+        }, onError: (Object _) {}),
+      );
+      deadline.dispose();
+      rethrow;
+    }
+    // Attach error handlers immediately so broken pipes never escape as
+    // unhandled asynchronous errors or expose native error details.
+    final stdinDone = process.stdin.done.then<bool>(
+      (_) => true,
+      onError: (Object _) => false,
+    );
+    final stderrDone = process.stderr.drain<void>().then<bool>(
+      (_) => true,
+      onError: (Object _) => false,
+    );
+    final iterator = StreamIterator<List<int>>(process.stdout);
+    var exitedNormally = false;
     try {
       // Read framed messages with a strict total bound, including trailing data.
-      final iterator = StreamIterator<List<int>>(process.stdout);
       final output = <int>[];
       var offset = 0;
+
+      // A nonzero exit must fail the exchange even if a pipe remains open.
+      // A zero exit can precede delivery of buffered stdout, so keep reading.
+      Future<T> monitor<T>(Future<T> operation) {
+        return deadline.guard(
+          Future.any<T>([
+            operation,
+            process.exitCode.then((code) {
+              if (code != 0) {
+                throw const PdfEngineException(
+                  PdfEngineFailureKind.workerFailure,
+                );
+              }
+              return operation;
+            }),
+          ]),
+        );
+      }
+
       Future<Uint8List> read(int length) async {
         while (output.length - offset < length) {
-          if (!await iterator.moveNext()) {
+          if (!await monitor(iterator.moveNext())) {
+            throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+          }
+          if (iterator.current.length > 32 - output.length) {
             throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
           }
           output.addAll(iterator.current);
-          if (output.length > 32) {
-            throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
-          }
         }
         final value = Uint8List.fromList(
           output.sublist(offset, offset + length),
@@ -203,15 +347,14 @@ class PdfiumRuntime {
         return value;
       }
 
-      // Drain stderr concurrently; it never enters diagnostics.
-      final stderrDone = process.stderr.drain<void>();
-      try {
+      {
         final hello = ByteData.sublistView(await read(12));
         if (hello.getUint32(0, Endian.little) != 8 ||
             hello.getUint32(4, Endian.little) != 1 ||
             hello.getUint32(8, Endian.little) != 256 * 1024 * 1024) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
+        deadline.startOperation(operationTimeout);
         // One request per process; the ID still detects mismatched responses.
         final id = 1;
         final limit = maxSourceBytes < 256 * 1024 * 1024
@@ -226,7 +369,10 @@ class PdfiumRuntime {
           ..setUint32(20, bytes.length, Endian.little);
         process.stdin.add(header.buffer.asUint8List());
         process.stdin.add(bytes);
-        await process.stdin.close();
+        await monitor(process.stdin.close());
+        if (!await stdinDone) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
         final response = ByteData.sublistView(await read(20));
         if (response.getUint32(0, Endian.little) != 16 ||
             response.getUint32(4, Endian.little) != 1 ||
@@ -236,10 +382,14 @@ class PdfiumRuntime {
         final type = response.getUint32(12, Endian.little);
         final value = response.getUint32(16, Endian.little);
         if (offset != output.length ||
-            await iterator.moveNext() ||
-            await process.exitCode != 0) {
+            await monitor(iterator.moveNext()) ||
+            await monitor(process.exitCode) != 0) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
+        if (!await monitor(stderrDone)) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
+        exitedNormally = true;
         if (type == 1 && value <= 0x7fffffff) return value;
         if (value != 0) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
@@ -251,15 +401,43 @@ class PdfiumRuntime {
               ? PdfEngineFailureKind.malformed
               : PdfEngineFailureKind.workerFailure,
         );
-      } finally {
-        process.kill();
-        await iterator.cancel();
-        await stderrDone;
       }
     } finally {
-      process.kill();
+      deadline.dispose();
+      // Closing input requests a graceful exit if the worker is still reading.
+      if (!exitedNormally) {
+        await _stopProcess(process);
+      }
+      try {
+        await process.stdin.close();
+      } catch (_) {
+        // Pipe errors are reported as a redacted worker failure by the caller.
+      }
+      try {
+        await iterator.cancel();
+      } catch (_) {
+        // Cleanup must continue even if a pipe has already failed.
+      }
+      await stdinDone;
+      await stderrDone;
       await process.exitCode;
     }
+  }
+
+  /// Closes input, gives the child a bounded grace period, and reaps it.
+  Future<void> _stopProcess(Process process) async {
+    // Never wait on a blocked input flush before terminating the child.
+    unawaited(process.stdin.close().then<void>((_) {}, onError: (Object _) {}));
+    final exited = await Future.any<bool>([
+      process.exitCode.then((_) => true),
+      Future<bool>.delayed(shutdownGrace, () => false),
+    ]);
+    if (!exited) {
+      process.kill(
+        Platform.isWindows ? ProcessSignal.sigterm : ProcessSignal.sigkill,
+      );
+    }
+    await process.exitCode;
   }
 
   /// Waits for active cleanup, then stops the isolate without destroying PDFium.

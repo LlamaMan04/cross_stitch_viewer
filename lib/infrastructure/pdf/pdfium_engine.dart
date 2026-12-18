@@ -39,7 +39,12 @@ class PdfiumEngine implements PdfEngine {
     if (bytes.length > limits.sourceBytes) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
     }
-    final count = await runtime.pageCount(bytes, cancellationToken);
+    final count = await runtime.pageCount(
+      bytes,
+      cancellationToken,
+      operationTimeout: limits.stageTime,
+      jobTimeout: limits.jobTime,
+    );
     if (count > limits.pages) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
     }

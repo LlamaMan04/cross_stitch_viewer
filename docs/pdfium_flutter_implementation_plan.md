@@ -168,10 +168,41 @@ The Windows and Linux helpers use protocol version 1 for inspection. Frames use
 ceiling; requests carry an ID, operation, source limit and bytes, and responses
 carry the ID and a typed result. Both ends validate sizes and values and cap
 input at 256 MiB. Larger extraction and image results need a separate bounded
-transfer design. Cancellation cannot interrupt an active native call yet. A local
+transfer design. On Windows and Linux the parent can terminate the worker during
+an active native call. A local
 Windows release build and fixture tests exercise the packaged files; verification
 on a clean host remains outstanding. Windows and Linux fixture tests require a
 release build first (`flutter build windows` or `flutter build linux`).
+
+The parent monitors process exit and validates responses, maps process and pipe
+failures to redacted worker failures, and closes and reaps each worker before
+completing the request. Failed jobs are not retried; a later request starts a
+fresh worker. Startup, operation and per-worker job timers and cancellation stop
+the worker after a bounded grace period. The inspection adapter passes its stage
+and job budgets to the worker. Its job clock covers this inspection process;
+it does not measure time spent in other stages of a larger import. The isolate
+fallback retains cooperative cancellation and cannot interrupt native calls.
+
+The controllable helper is compiled separately by the focused process test.
+It exercises abnormal startup, a native abort, blocked startup and operation,
+cancellation, partial and invalid replies, oversized output, cleanup and a
+subsequent successful request. On Windows, the focused process and real PDFium
+fixture tests passed against a locally rebuilt release bundle. This is local
+evidence, not clean-host validation. In Ubuntu WSL the Linux helper was compiled
+with the previously downloaded PDFium library and passed valid and malformed
+fixture protocol checks from a different working directory. Linux release
+packaging, Linux execution of the Dart failure harness and clean-host checks
+remain outstanding; this Ubuntu installation has no Linux Dart SDK.
+
+On the local Windows release build, five runs of
+`python tools/pdf_engine_eval/benchmark_windows_worker.py` gave median startup,
+transfer and total times of 9.32, 0.05 and 14.91 ms for the 697-byte fixture,
+with 7.63 MiB sampled peak worker working set. Padding that fixture to 10 MiB
+gave 8.32, 3.81 and 42.30 ms, with 18.24 MiB sampled peak worker working set.
+Transfer time measures the parent writing the request; total includes startup
+and PDFium inspection. Memory is sampled at 1 ms and excludes the parent, so
+short-lived peaks and total application memory may be higher. These figures are
+local observations, not performance guarantees or a basis for worker reuse.
 
 1. Introduce a worker client behind `PdfiumEngine`, preserving the `PdfEngine`
    contract. Begin with inspection, the only operation currently implemented;
