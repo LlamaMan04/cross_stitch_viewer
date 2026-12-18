@@ -28,7 +28,14 @@ void main() {
         featureProfileVersion: '1',
         parserVersion: '1',
       );
-      final runtime = PdfiumRuntime(maxSourceBytes: bytes.length + 1);
+      final runtime = PdfiumRuntime(
+        maxSourceBytes: bytes.length + 1,
+        workerExecutable: Platform.isWindows
+            ? File('build/windows/x64/runner/Release/pdfium_worker.exe')
+                  .absolute
+                  .path
+            : null,
+      );
       final engine = PdfiumEngine(runtime);
       try {
         final result = await engine.inspect(

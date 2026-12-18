@@ -148,6 +148,22 @@ Flutter app -> PdfEngine adapter -> worker client -- IPC --> worker process
                                                             -> PDFium
 ```
 
+Current Windows status: inspection starts a fresh `pdfium_worker.exe` for each
+request. CMake installs it next to the application and the pinned native asset
+`pdfium.dll`; the helper loads that DLL by its own absolute executable path,
+using only its directory and Windows system directories for dependencies. The
+helper is the sole PDFium consumer in its process and closes its document and
+library before normal exit. Other platforms retain the existing isolate and its
+process gate, with the weaker failure boundary described above.
+
+The initial binary exchange is deliberately limited to inspection: a 32-bit
+little-endian byte length and source bytes, followed by a 32-bit page count or
+redacted error. Both ends cap input at 256 MiB. It is not the versioned protocol
+in step 3, and cancellation cannot interrupt an active native call yet. A local
+Windows release build and fixture tests exercise the packaged files; verification
+on a clean host remains outstanding. Windows fixture tests require a release
+build first (`flutter build windows`).
+
 1. Introduce a worker client behind `PdfiumEngine`, preserving the `PdfEngine`
    contract. Begin with inspection, the only operation currently implemented;
    add extraction and rendering to the protocol as those operations are built.

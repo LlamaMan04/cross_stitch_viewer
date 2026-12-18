@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:isolate';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -18,12 +19,15 @@ enum _WorkerFailure { encrypted, malformed, worker }
 /// must leave the library initialized until process termination.
 class PdfiumRuntime {
   /// Creates a worker with an upper bound on accepted source bytes.
-  PdfiumRuntime({required this.maxSourceBytes}) {
+  PdfiumRuntime({required this.maxSourceBytes, this.workerExecutable}) {
     if (maxSourceBytes <= 0) throw ArgumentError.value(maxSourceBytes);
   }
 
   /// Largest request accepted before copying or allocating native memory.
   final int maxSourceBytes;
+
+  /// Optional absolute helper path, primarily for integration tests.
+  final String? workerExecutable;
 
   /// Serializes requests and ensures close waits for active work.
   Future<void> _tail = Future.value();
@@ -118,6 +122,12 @@ class PdfiumRuntime {
     _tail = _tail.then((_) async {
       try {
         if (cancellation.isCancelled) throw const ParseOperationCancelled();
+        if (Platform.isWindows) {
+          final value = await _processPageCount(copy);
+          if (cancellation.isCancelled) throw const ParseOperationCancelled();
+          result.complete(value);
+          return;
+        }
         await _start();
         if (cancellation.isCancelled) throw const ParseOperationCancelled();
         final id = ++_nextId;
@@ -156,6 +166,58 @@ class PdfiumRuntime {
 
   /// Whether a request already owns the bounded worker queue.
   bool _busy = false;
+
+  /// Runs one inspection in a fresh Windows process and reaps it on every path.
+  Future<int> _processPageCount(Uint8List bytes) async {
+    if (bytes.length > 256 * 1024 * 1024) {
+      throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
+    }
+    final executable =
+        workerExecutable ??
+        File(Platform.resolvedExecutable).parent.uri
+            .resolve('pdfium_worker.exe')
+            .toFilePath();
+    if (!File(executable).isAbsolute) {
+      throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+    }
+    final process = await Process.start(executable, const []);
+    try {
+      // Consume both pipes concurrently to avoid blocking on a full pipe.
+      final output = <int>[];
+      var oversized = false;
+      final stdoutDone = process.stdout.listen((chunk) {
+        if (output.length + chunk.length > 4) {
+          oversized = true;
+          process.kill();
+        } else {
+          output.addAll(chunk);
+        }
+      }).asFuture<void>();
+      final stderrDone = process.stderr.drain<void>();
+      final header = ByteData(4)..setUint32(0, bytes.length, Endian.little);
+      process.stdin.add(header.buffer.asUint8List());
+      process.stdin.add(bytes);
+      await process.stdin.close();
+      final exitCode = await process.exitCode;
+      await Future.wait([stdoutDone, stderrDone]);
+      if (exitCode != 0 || oversized || output.length != 4) {
+        throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+      }
+      final value = ByteData.sublistView(Uint8List.fromList(output))
+          .getInt32(0, Endian.little);
+      if (value >= 0) return value;
+      throw PdfEngineException(
+        value == -1
+            ? PdfEngineFailureKind.encrypted
+            : value == -2
+            ? PdfEngineFailureKind.malformed
+            : PdfEngineFailureKind.workerFailure,
+      );
+    } finally {
+      process.kill();
+      await process.exitCode;
+    }
+  }
 
   /// Waits for active cleanup, then stops the isolate without destroying PDFium.
   Future<void> close() async {
