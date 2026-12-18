@@ -182,37 +182,80 @@ class PdfiumRuntime {
     }
     final process = await Process.start(executable, const []);
     try {
-      // Consume both pipes concurrently to avoid blocking on a full pipe.
+      // Read framed messages with a strict total bound, including trailing data.
+      final iterator = StreamIterator<List<int>>(process.stdout);
       final output = <int>[];
-      var oversized = false;
-      final stdoutDone = process.stdout.listen((chunk) {
-        if (output.length + chunk.length > 4) {
-          oversized = true;
-          process.kill();
-        } else {
-          output.addAll(chunk);
+      var offset = 0;
+      Future<Uint8List> read(int length) async {
+        while (output.length - offset < length) {
+          if (!await iterator.moveNext()) {
+            throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+          }
+          output.addAll(iterator.current);
+          if (output.length > 32) {
+            throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+          }
         }
-      }).asFuture<void>();
-      final stderrDone = process.stderr.drain<void>();
-      final header = ByteData(4)..setUint32(0, bytes.length, Endian.little);
-      process.stdin.add(header.buffer.asUint8List());
-      process.stdin.add(bytes);
-      await process.stdin.close();
-      final exitCode = await process.exitCode;
-      await Future.wait([stdoutDone, stderrDone]);
-      if (exitCode != 0 || oversized || output.length != 4) {
-        throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        final value = Uint8List.fromList(
+          output.sublist(offset, offset + length),
+        );
+        offset += length;
+        return value;
       }
-      final value = ByteData.sublistView(Uint8List.fromList(output))
-          .getInt32(0, Endian.little);
-      if (value >= 0) return value;
-      throw PdfEngineException(
-        value == -1
-            ? PdfEngineFailureKind.encrypted
-            : value == -2
-            ? PdfEngineFailureKind.malformed
-            : PdfEngineFailureKind.workerFailure,
-      );
+
+      // Drain stderr concurrently; it never enters diagnostics.
+      final stderrDone = process.stderr.drain<void>();
+      try {
+        final hello = ByteData.sublistView(await read(12));
+        if (hello.getUint32(0, Endian.little) != 8 ||
+            hello.getUint32(4, Endian.little) != 1 ||
+            hello.getUint32(8, Endian.little) != 256 * 1024 * 1024) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
+        // One request per process; the ID still detects mismatched responses.
+        final id = 1;
+        final limit = maxSourceBytes < 256 * 1024 * 1024
+            ? maxSourceBytes
+            : 256 * 1024 * 1024;
+        final header = ByteData(24)
+          ..setUint32(0, 20 + bytes.length, Endian.little)
+          ..setUint32(4, 1, Endian.little)
+          ..setUint32(8, id, Endian.little)
+          ..setUint32(12, 1, Endian.little)
+          ..setUint32(16, limit, Endian.little)
+          ..setUint32(20, bytes.length, Endian.little);
+        process.stdin.add(header.buffer.asUint8List());
+        process.stdin.add(bytes);
+        await process.stdin.close();
+        final response = ByteData.sublistView(await read(20));
+        if (response.getUint32(0, Endian.little) != 16 ||
+            response.getUint32(4, Endian.little) != 1 ||
+            response.getUint32(8, Endian.little) != id) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
+        final type = response.getUint32(12, Endian.little);
+        final value = response.getUint32(16, Endian.little);
+        if (offset != output.length ||
+            await iterator.moveNext() ||
+            await process.exitCode != 0) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
+        if (type == 1 && value <= 0x7fffffff) return value;
+        if (value != 0) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
+        throw PdfEngineException(
+          type == 2
+              ? PdfEngineFailureKind.encrypted
+              : type == 3
+              ? PdfEngineFailureKind.malformed
+              : PdfEngineFailureKind.workerFailure,
+        );
+      } finally {
+        process.kill();
+        await iterator.cancel();
+        await stderrDone;
+      }
     } finally {
       process.kill();
       await process.exitCode;

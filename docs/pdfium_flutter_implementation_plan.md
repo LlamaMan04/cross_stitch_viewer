@@ -163,10 +163,12 @@ from a different working directory. Linux Flutter packaging and clean-host
 behavior still require release-build verification, including the library's
 transitive dependencies.
 
-The initial binary exchange is deliberately limited to inspection: a 32-bit
-little-endian byte length and source bytes, followed by a 32-bit page count or
-redacted error. Both ends cap input at 256 MiB. It is not the versioned protocol
-in step 3, and cancellation cannot interrupt an active native call yet. A local
+The Windows and Linux helpers use protocol version 1 for inspection. Frames use
+32-bit little-endian lengths. The worker announces its version and source
+ceiling; requests carry an ID, operation, source limit and bytes, and responses
+carry the ID and a typed result. Both ends validate sizes and values and cap
+input at 256 MiB. Larger extraction and image results need a separate bounded
+transfer design. Cancellation cannot interrupt an active native call yet. A local
 Windows release build and fixture tests exercise the packaged files; verification
 on a clean host remains outstanding. Windows and Linux fixture tests require a
 release build first (`flutter build windows` or `flutter build linux`).

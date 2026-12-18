@@ -7,10 +7,7 @@
 #include <string>
 #include <vector>
 
-// Read a complete request or reject a truncated pipe.
-static bool ReadAll(void* data, size_t size) {
-  return size == 0 || std::fread(data, 1, size, stdin) == size;
-}
+#include "../pdfium_worker_protocol.h"
 
 int main() {
   // Resolve the library relative to this executable, independent of cwd.
@@ -41,31 +38,18 @@ int main() {
     return 1;
   }
 
-  // Decode the provisional protocol's bounded little-endian source length.
-  unsigned char header[4];
-  if (!ReadAll(header, sizeof(header))) return 1;
-  const uint32_t size = static_cast<uint32_t>(header[0]) |
-      (static_cast<uint32_t>(header[1]) << 8) |
-      (static_cast<uint32_t>(header[2]) << 16) |
-      (static_cast<uint32_t>(header[3]) << 24);
-  if (size > 256u * 1024 * 1024) return 1;
-  std::vector<unsigned char> bytes(size ? size : 1);
-  if (!ReadAll(bytes.data(), size)) return 1;
-
+  // Negotiate the protocol before accepting a bounded inspection request.
+  uint32_t id = 0;
+  uint32_t size = 0;
+  std::vector<unsigned char> bytes;
+  if (!protocol::Handshake() || !protocol::Request(&id, &bytes, &size)) return 1;
   init();
   void* document = load(bytes.data(), size, nullptr);
   // Negative results are redacted errors; nonnegative values are page counts.
   const int32_t result = document ? count(document) : (error() == 4 ? -1 : -2);
   if (document) close(document);
   destroy();
-  const uint32_t encoded = static_cast<uint32_t>(result);
-  const unsigned char response[4] = {
-      static_cast<unsigned char>(encoded),
-      static_cast<unsigned char>(encoded >> 8),
-      static_cast<unsigned char>(encoded >> 16),
-      static_cast<unsigned char>(encoded >> 24)};
-  const bool written = std::fwrite(response, 1, sizeof(response), stdout) == sizeof(response)
-      && std::fflush(stdout) == 0;
+  const bool written = protocol::Response(id, result);
   dlclose(module);
   return written ? 0 : 1;
 }
