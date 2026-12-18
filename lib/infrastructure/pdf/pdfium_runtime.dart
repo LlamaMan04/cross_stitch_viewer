@@ -10,6 +10,9 @@ import 'package:pdfium_flutter/pdfium_flutter.dart';
 import '../../parser/interfaces/pdf_engine.dart';
 import '../../parser/models/parser_progress.dart';
 
+/// Maximum source size accepted by the disposable process protocol.
+const int _maxProcessSourceBytes = 256 * 1024 * 1024;
+
 /// Redacted failure values sent by the worker.
 enum _WorkerFailure { encrypted, malformed, worker }
 
@@ -185,7 +188,10 @@ class PdfiumRuntime {
         const PdfEngineException(PdfEngineFailureKind.workerFailure),
       );
     }
-    if (bytes.length > maxSourceBytes) {
+    final effectiveMaxSourceBytes = maxSourceBytes < _maxProcessSourceBytes
+        ? maxSourceBytes
+        : _maxProcessSourceBytes;
+    if (bytes.length > effectiveMaxSourceBytes) {
       return Future.error(
         const PdfEngineException(PdfEngineFailureKind.resourceLimit),
       );
@@ -259,7 +265,7 @@ class PdfiumRuntime {
     Duration operationTimeout,
     Duration jobTimeout,
   ) async {
-    if (bytes.length > 256 * 1024 * 1024) {
+    if (bytes.length > _maxProcessSourceBytes) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
     }
     final executable =
@@ -351,15 +357,15 @@ class PdfiumRuntime {
         final hello = ByteData.sublistView(await read(12));
         if (hello.getUint32(0, Endian.little) != 8 ||
             hello.getUint32(4, Endian.little) != 1 ||
-            hello.getUint32(8, Endian.little) != 256 * 1024 * 1024) {
+            hello.getUint32(8, Endian.little) != _maxProcessSourceBytes) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
         deadline.startOperation(operationTimeout);
         // One request per process; the ID still detects mismatched responses.
         final id = 1;
-        final limit = maxSourceBytes < 256 * 1024 * 1024
+        final limit = maxSourceBytes < _maxProcessSourceBytes
             ? maxSourceBytes
-            : 256 * 1024 * 1024;
+            : _maxProcessSourceBytes;
         final header = ByteData(24)
           ..setUint32(0, 20 + bytes.length, Endian.little)
           ..setUint32(4, 1, Endian.little)

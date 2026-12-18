@@ -13,6 +13,29 @@ void main() {
   // Flutter's test runner is outside the application bundle.
   final worker = pdfiumTestWorker();
 
+  test('rejects input above the process limit before staging a copy', () async {
+    const processLimit = 256 * 1024 * 1024;
+    final bytes = Uint8List(processLimit + 1);
+    final runtime = PdfiumRuntime(
+      maxSourceBytes: processLimit + 1,
+      workerExecutable: worker,
+    );
+    try {
+      await expectLater(
+        runtime.pageCount(bytes, CancellationToken()),
+        throwsA(
+          isA<PdfEngineException>().having(
+            (error) => error.kind,
+            'kind',
+            PdfEngineFailureKind.resourceLimit,
+          ),
+        ),
+      );
+    } finally {
+      await runtime.close();
+    }
+  });
+
   test('missing helper produces a redacted worker failure', () async {
     if (!Platform.isWindows && !Platform.isLinux) return;
     final runtime = PdfiumRuntime(
