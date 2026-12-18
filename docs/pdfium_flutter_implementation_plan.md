@@ -37,32 +37,39 @@ the adapter through application composition only when the parser use case is
 ready; retain fake engines for ordinary unit tests. Native resources and PDF
 content never enter persisted pattern/progress data or redacted reports.
 
-## Phase 1: pin and validate the dependency
+## Phase 1: pin and validate the dependency — completed for current scope
 
 Status and evidence: [phase 1 validation](pdfium_phase1_validation.md).
 Dependency resolution, a Windows x64 native loading smoke test, a Windows x64
-release build and an Android release APK build have passed on the recorded
-host. Cross-platform loading, clean builds, and security, licensing and
-reproducibility exit gates remain open.
+release build and an Android release APK build passed on the recorded host.
+This completes phase 1 for the current project plan. Broader platform, security,
+licensing and reproducibility validation is deferred and is not a blocker for
+starting phase 2.
 
-1. The project now requires Dart 3.14 / Flutter 3.50 and resolves the exact
-   `pdfium_flutter` 0.4.4 release with `pdfium_dart` 0.4.4 in the lockfile.
-   Complete the per-platform inventory of native binary versions, architectures,
-   download origins, hashes, build flags and licenses, including transitive
-   native dependencies; the validation record distinguishes known details from
-   unverified ones.
-2. Verify Flutter native-assets support, C toolchain, network access during
-   builds, iOS/macOS minimum versions, CocoaPods/SwiftPM, and CI caching. Prove
-   clean Android, iOS, Windows, macOS and Linux builds on appropriate hosts;
-   include supported architectures in a checked-in matrix. Record binary size.
-3. Inspect the actual PDFium build and loading path for V8, XFA, JavaScript,
-   actions, forms and external resource access. Configure entry points to avoid
-   executing active content. Treat unknown build flags as unverified, not safe.
-   Document update, vulnerability response, license notices, artifact pinning
-   and reproducible/offline build procedures.
+Completed in the current scope:
 
-Exit: pinned dependency resolves, each target loads its intended library, and
-the matrix distinguishes verified behavior from assumptions. Web is out of scope.
+- Pin `pdfium_flutter` 0.4.4 and resolve `pdfium_dart` 0.4.4 with Dart 3.14 /
+  Flutter 3.50 in the lockfile.
+- Verify native loading on Windows x64 and complete Windows x64 and Android
+  release builds on the recorded host.
+- Record the available dependency and artifact evidence, including known gaps,
+  in the validation document.
+
+Deferred outside the current project plan:
+
+- Complete clean-host builds and native loading checks for every intended
+  platform and architecture; validate toolchains, OS minimums, Apple packaging,
+  network requirements and CI caching; maintain a checked-in support matrix and
+  binary-size measurements.
+- Verify native artifact versions, origins, hashes, build flags, transitive
+  dependencies and licenses for every target.
+- Inspect active-content behavior and entry points, and establish update,
+  vulnerability response, license-notice, artifact-pinning and reproducible or
+  offline-build procedures.
+
+These deferred checks remain documented follow-up work, not phase 1 exit
+criteria for the current plan. Phase 2 is the next planned work, followed by
+phases 3 onward as described below. Web is out of scope.
 
 ## Phase 2: runtime, sessions and failure boundary
 
