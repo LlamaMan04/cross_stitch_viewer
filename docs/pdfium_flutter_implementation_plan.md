@@ -124,15 +124,78 @@ Phase 2 remains in progress; the remaining requirements follow.
    Give the worker ownership of its native input buffer until document close.
 4. Check cancellation before and after native calls and inside bounded Dart
    traversal loops. An isolate does not contain a native crash or interrupt a
-   blocking call. Evaluate a desktop worker process separately, with explicit
-   IPC, timeout, termination and cleanup tests; report those capabilities as
-   unavailable until implemented. Investigate mobile lifecycle constraints.
+   blocking call. Implement the worker process described below; report crash
+   containment and hard timeouts as unavailable on each target until verified.
 5. Translate PDFium errors immediately into stable `PdfEngineFailureKind`
    values; never include file paths, source bytes, extracted text, passwords or
    native messages in reports. Distinguish load failure from worker failure.
 
 Exit: deterministic disposal and typed failures on success, cancellation and
 failure paths; no unverified claim of crash containment or hard timeouts.
+
+### Worker process implementation
+
+The existing isolate is an interim runtime. A native crash in it can terminate
+the application. Implement a separate process for PDFium, starting with Windows,
+and run one import job per worker. A worker crash should fail the active import;
+a subsequent import starts a fresh worker. Keep the isolate runtime only on
+targets where the application explicitly accepts its weaker failure boundary.
+
+```text
+Flutter app -> PdfEngine adapter -> worker client -- IPC --> worker process
+                                                            -> PDFium
+```
+
+1. Introduce a worker client behind `PdfiumEngine`, preserving the `PdfEngine`
+   contract. Begin with inspection, the only operation currently implemented;
+   add extraction and rendering to the protocol as those operations are built.
+   The worker owns all PDFium initialization, documents, buffers and pointers.
+   Keep the existing process gate rules for any PDFium consumers within each
+   process. Close normal job resources before worker exit.
+2. Build a small Windows helper executable and include it in the release
+   package. Establish how it loads the pinned PDFium binary and its dependencies
+   independently of the Flutter plugin; verify the packaged artifact on a
+   clean host. The helper must not depend on the current working directory or
+   an untrusted executable search path.
+3. Define a versioned, length-prefixed protocol over standard input and output,
+   with a startup handshake, request IDs, operation names, resource limits and
+   typed responses. Reserve stdout for protocol messages. Send PDF bytes through
+   IPC, not command-line arguments; validate lengths and values on both ends
+   before allocation, and bound requests and responses. Design explicit limits
+   or a separate transfer mechanism for large extracted evidence and images.
+   Never send native pointers or include source content in logs or diagnostics.
+4. Have the parent monitor responses and process exit. Translate startup
+   failures, unexpected exit, broken pipes, malformed messages and protocol
+   mismatches into redacted worker failures. Complete the active request once,
+   close pipes and reap the process on every path. Do not repeatedly retry the
+   same source after a crash; permit a fresh worker for a subsequent import.
+5. Enforce startup, operation and job deadlines in the parent. On cancellation
+   or timeout, request graceful shutdown when feasible, then terminate the
+   worker after a bounded grace period and wait for exit. Account for races
+   among response, cancellation and exit, and clean up any temporary resources.
+   Operating system scheduling and termination behavior remain platform limits.
+6. Use a controllable test helper to simulate crashes, hangs, partial or invalid
+   messages, oversized responses and startup failures. Verify failure reporting,
+   cleanup, responsiveness and a successful subsequent job. Exercise real
+   PDFium and packaged release builds with normal and malformed fixtures, and
+   measure worker startup, transfer costs and peak memory before considering a
+   longer-lived worker. Run deliberate native crash tests in a separate harness.
+7. Extend the same contract to Linux and macOS after validating helper
+   packaging, signing and sandbox requirements. On Android, investigate a bound
+   service in a separate process, platform IPC, service death and lifecycle
+   handling. On iOS, establish a supported process boundary and distribution
+   path before claiming containment. Record the implementation and verification
+   status per platform; do not imply the desktop helper works on mobile.
+
+The process boundary is intended to contain worker crashes and permit termination
+of stuck work. It is not by itself a security sandbox or a guarantee against
+system-wide memory exhaustion. Inspection still reports encryption as unknown,
+and process isolation does not complete extraction or the import pipeline.
+
+Worker process exit criteria: a packaged worker passes the failure and recovery
+tests on each target that claims containment, including a native crash and a
+blocked operation; unverified targets explicitly report those capabilities as
+unavailable.
 
 ## Phase 3: inspection and policy
 
