@@ -11,9 +11,11 @@ complete import pipeline. Keep `PatternDocument` and user progress independent.
 
 Current state: `lib/parser/interfaces/pdf_engine.dart` defines inspection,
 page extraction and region rendering; `ParserCoordinator` uses an injected
-engine and review builder. `pdfium_flutter` 0.4.4 is pinned and its native
-library has passed a Windows x64 loading smoke test, but no production PDFium
-adapter is implemented. Fake engines support the parser tests.
+engine and review builder. A production inspection adapter and serialized
+PDFium worker now exist under `lib/infrastructure/pdf/`; extraction and region
+rendering remain unavailable. `pdfium_flutter` 0.4.4 is pinned and its native
+library has passed a Windows x64 loading smoke test. Fake engines support the
+parser tests.
 The ABI shims in `tools/pdf_engine_eval/native` and their Dart test support are
 evaluation code, not a production adapter. Existing Windows evaluation results
 describe a separately built PDFium, not the plugin's bundled binary.
@@ -68,7 +70,7 @@ Deferred outside the current project plan:
   offline-build procedures.
 
 These deferred checks remain documented follow-up work, not phase 1 exit
-criteria for the current plan. Phase 2 is the next planned work, followed by
+criteria for the current plan. Phase 2 is in progress, followed by
 phases 3 onward as described below. Web is out of scope.
 
 ## Phase 2: runtime, sessions and failure boundary
@@ -78,6 +80,24 @@ gate and keep the library initialized until process termination. Disposing a
 worker closes its request resources and isolate without calling
 `FPDF_DestroyLibrary`; the package's initialization claim cannot be reset.
 Explicit library destruction requires a shared native lifecycle coordinator.
+
+Completed work in the current implementation:
+
+- `PdfiumRuntime` owns a dedicated worker isolate and serializes requests with
+  one bounded in-flight slot. Requests carry monotonically increasing IDs and
+  copied source bytes; native pointers remain inside the worker.
+- The worker participates in `PdfiumProcessGate`, initializes PDFium once per
+  process claim, and closes each loaded document and native input buffer before
+  replying. Runtime disposal waits for active work and stops the isolate without
+  destroying the process-owned library.
+- `PdfiumEngine.inspect` enforces source-byte and page-count limits and reports
+  encryption as unknown. Stable redacted failure categories cover malformed,
+  encrypted, resource-limit and worker failures.
+- Runtime tests cover repeated worker lifecycles, failed opens, subsequent
+  successful opens, and calls after disposal. Native inspection tests cover
+  source limits, malformed input and unknown encryption.
+
+Phase 2 remains in progress; the remaining requirements follow.
 
 1. Define one owner for PDFium initialization, serialization and shutdown.
    Follow the selected package version's process-wide gate requirements and
