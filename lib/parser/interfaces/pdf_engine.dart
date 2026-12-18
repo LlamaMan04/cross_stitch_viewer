@@ -66,8 +66,8 @@ class PdfSourceInspection {
   /// Number of source pages.
   final int pageCount;
 
-  /// Whether the source declares encryption.
-  final bool isEncrypted;
+  /// Whether the source declares encryption, or null when it is unknown.
+  final bool? isEncrypted;
 }
 
 /// Extracted native text and its location on a page.

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
 import 'package:stitch_scope/parser/models/parse_result.dart';
 import 'package:stitch_scope/parser/models/parser_options.dart';
 import 'package:stitch_scope/parser/models/parser_progress.dart';
@@ -62,6 +63,19 @@ void main() {
   test('rejects excess pages before extraction', () async {
     final engine = FakePdfEngine(
       inspection: PdfEvidenceBuilder.inspection(pageCount: 3),
+      pages: [],
+    );
+    expect(
+      await facade(engine)
+          .parsePatternPdf(ParserEvidenceBuilder.sourceBytes(), options),
+      isA<ParseFailed>(),
+    );
+    expect(engine.calls, ['inspect']);
+  });
+
+  test('rejects unknown encryption before extraction', () async {
+    final engine = FakePdfEngine(
+      inspection: PdfSourceInspection(pageCount: 1, isEncrypted: null),
       pages: [],
     );
     expect(

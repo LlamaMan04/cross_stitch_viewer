@@ -55,8 +55,11 @@ class ParserCoordinator {
       context.cancellationToken,
     );
     check();
-    if (inspection.isEncrypted) {
+    if (inspection.isEncrypted == true) {
       throw const ParserInputException(ParserFailureKind.encryptedSource);
+    }
+    if (inspection.isEncrypted == null) {
+      throw const ParserInputException(ParserFailureKind.unsupportedSource);
     }
     if (inspection.pageCount > options.limits.pages) {
       throw const ParserInputException(ParserFailureKind.resourceLimit);
