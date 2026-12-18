@@ -34,6 +34,8 @@ dependencies:
 
   # Pins the native PDFium deployment and bindings selected for the parser.
   pdfium_flutter: 0.4.4
+  # Allocates native buffers owned by the PDFium worker.
+  ffi: ^2.2.0
 
   # Supplies Flutter's Material Design widgets.
   material_ui: ^1.13.0
@@ -53,8 +55,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  # Allocates native buffers for the opt-in engine evaluation tests.
-  ffi: ^2.2.0
   # Runs target-device renderer performance scenarios and collects frame data.
   integration_test:
     sdk: flutter

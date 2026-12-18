@@ -66,6 +66,12 @@ the matrix distinguishes verified behavior from assumptions. Web is out of scope
 
 ## Phase 2: runtime, sessions and failure boundary
 
+PDFium initialization is process-owned: participating consumers use the package
+gate and keep the library initialized until process termination. Disposing a
+worker closes its request resources and isolate without calling
+`FPDF_DestroyLibrary`; the package's initialization claim cannot be reset.
+Explicit library destruction requires a shared native lifecycle coordinator.
+
 1. Define one owner for PDFium initialization, serialization and shutdown.
    Follow the selected package version's process-wide gate requirements and
    avoid simultaneous unsynchronized access from other PDFium consumers. Close
