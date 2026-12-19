@@ -74,7 +74,8 @@ Deferred outside the current project plan:
 These deferred checks remain documented follow-up work, not phase 1 exit
 criteria for the current plan. Phase 2 implementation is complete for the
 current Windows and Linux inspection scope; its remaining host validation and
-other-platform process boundaries are deferred below. Phase 3 is now active.
+other-platform process boundaries are deferred below. Phase 3 is complete for
+the inspection-only scope described below.
 Web is out of scope.
 
 ## Phase 2: runtime, sessions and failure boundary
@@ -287,7 +288,9 @@ unavailable.
 
 ## Phase 3: inspection and policy
 
-Status: active.
+Status: complete for the current inspection-only adapter. The Windows fixture
+tests exercise a locally built release worker; other-platform packaging and
+clean-host validation remain subject to the Phase 2 follow-up work.
 
 1. Check source-byte ceiling before native allocation, then open from bytes.
    Obtain page count and reject excessive counts before page traversal. Validate
@@ -305,6 +308,17 @@ Status: active.
 
 Exit: inspection and policy tests cover all encryption states and resource
 failure categories, without exposing sensitive source data.
+
+The source and page ceilings are enforced before adapter page traversal, and
+the worker rejects password-protected and empty-password encrypted fixtures.
+Tests cover encrypted, unencrypted and unknown coordinator findings, source and
+page limits, empty, malformed and truncated sources, and worker deadlines and
+failures. Extraction and rendering are unavailable; page-index validation and
+their traversal and raster budgets must be implemented with those operations in
+Phases 4 and 5. Native resource consumption is not bounded by these checks.
+The stable capability keys, their scope and current findings are documented in
+[`pdfium_capabilities.md`](pdfium_capabilities.md). Reports identify the
+adapter and pinned Dart package and explicitly leave the native build unknown.
 
 ## Phase 4: extraction and coordinates
 

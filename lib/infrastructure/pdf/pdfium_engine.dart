@@ -15,13 +15,20 @@ class PdfiumEngine implements PdfEngine {
   final PdfiumRuntime runtime;
 
   @override
-  String get version => 'pdfium_flutter-0.4.4 (native version unknown)';
+  String get version =>
+      'pdfium-adapter-1; pdfium_flutter-0.4.4; native build unknown';
 
   @override
   CapabilityReport get capabilities => CapabilityReport({
-    'source-bytes': CapabilitySupport.supported,
-    'page-count-limit': CapabilitySupport.supported,
-    'encryption-detection': CapabilitySupport.supported,
+    PdfCapability.sourceBytes: CapabilitySupport.supported,
+    PdfCapability.pageCountLimit: CapabilitySupport.supported,
+    PdfCapability.encryptionDetection: CapabilitySupport.supported,
+    PdfCapability.traversalCounts: CapabilitySupport.omitted,
+    PdfCapability.rasterBudgets: CapabilitySupport.omitted,
+    PdfCapability.decompression: CapabilitySupport.unknown,
+    PdfCapability.nativeMemory: CapabilitySupport.unknown,
+    PdfCapability.nesting: CapabilitySupport.unknown,
+    PdfCapability.interruptibility: CapabilitySupport.unknown,
     'text': CapabilitySupport.omitted,
     'paths': CapabilitySupport.omitted,
     'images': CapabilitySupport.omitted,

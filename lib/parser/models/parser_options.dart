@@ -62,8 +62,8 @@ class ParserResourceCeilings {
 
 /// Validated resource budgets passed to each engine operation.
 ///
-/// No engine has been selected, so object, decoded-stream, nesting, image and
-/// memory enforcement remains adapter-dependent and must be reported honestly.
+/// Object, decoded-stream, nesting, image and memory enforcement remains
+/// adapter-dependent and must be reported honestly.
 /// The coordinator must check source size, pages and crop count, and check time
 /// cooperatively. A Dart isolate cannot interrupt a blocking native call or
 /// contain a native crash. Hard limits require a suitable engine or boundary.

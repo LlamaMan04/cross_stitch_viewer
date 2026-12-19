@@ -73,18 +73,23 @@ void main() {
     expect(engine.calls, ['inspect']);
   });
 
-  test('rejects unknown encryption before extraction', () async {
-    final engine = FakePdfEngine(
-      inspection: PdfSourceInspection(pageCount: 1, isEncrypted: null),
-      pages: [],
-    );
-    expect(
-      await facade(engine)
-          .parsePatternPdf(ParserEvidenceBuilder.sourceBytes(), options),
-      isA<ParseFailed>(),
-    );
-    expect(engine.calls, ['inspect']);
-  });
+  for (final (encrypted, expectedMessage) in [
+    (true, 'The PDF is encrypted or requires a password.'),
+    (null, 'The PDF uses unsupported features.'),
+  ]) {
+    test('rejects encryption state $encrypted before extraction', () async {
+      final engine = FakePdfEngine(
+        inspection: PdfSourceInspection(pageCount: 1, isEncrypted: encrypted),
+        pages: [],
+      );
+      final result = await facade(engine).parsePatternPdf(
+        ParserEvidenceBuilder.sourceBytes(),
+        options,
+      ) as ParseFailed;
+      expect(result.diagnostics.single.message, expectedMessage);
+      expect(engine.calls, ['inspect']);
+    });
+  }
 
   test('cancels between inspection and extraction', () async {
     final engine = FakePdfEngine(

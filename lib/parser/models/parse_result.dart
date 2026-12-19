@@ -26,6 +26,36 @@ enum CapabilitySupport {
   unknown,
 }
 
+/// Stable identifiers for independently enforced engine features and limits.
+abstract final class PdfCapability {
+  /// Source bytes checked before native allocation, per operation.
+  static const sourceBytes = 'source-bytes';
+
+  /// Page count checked after opening, before page traversal.
+  static const pageCountLimit = 'page-count-limit';
+
+  /// Protected documents detected during opening and inspection.
+  static const encryptionDetection = 'encryption-detection';
+
+  /// Adapter-level traversal object counts.
+  static const traversalCounts = 'adapter-traversal-counts';
+
+  /// Raster dimensions, pixel count, DPI and crop budgets.
+  static const rasterBudgets = 'raster-budgets';
+
+  /// Bytes expanded internally by the native engine.
+  static const decompression = 'internal-decompression-limit';
+
+  /// Native engine memory consumption.
+  static const nativeMemory = 'native-memory-limit';
+
+  /// Native parser nesting depth.
+  static const nesting = 'native-nesting-limit';
+
+  /// Hard interruption of a native operation.
+  static const interruptibility = 'native-interruptibility';
+}
+
 /// Engine capability findings using feature identifiers rather than source data.
 class CapabilityReport {
   /// Copies the feature findings into an immutable report.
