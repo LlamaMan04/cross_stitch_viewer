@@ -327,9 +327,10 @@ adapter and pinned Dart package and explicitly leave the native build unknown.
 Status: implemented for bounded Windows/Linux page evidence extraction. The
 coordinate contract, extraction mappers, worker protocol and synthetic fixture
 tests below are in place. Generated CC0 fixtures verify text, vectors, cubic
-curves, nested forms, image metadata, crop/media offsets and rotations. No
-licensed real cross-stitch PDF corpus is currently checked in, so repeatability
-against representative real patterns remains an open corpus gate. Linux
+curves, nested forms, image metadata, crop/media offsets and rotations. Seven
+user-supplied local patterns pass repeatability checks on their first two pages;
+their hashes, rights limitations and coverage are in
+[`parser_fixture_corpus.md`](parser_fixture_corpus.md). Linux
 release packaging and Dart integration execution also remain unverified under
 the Phase 2 host-validation follow-up. Rendering is Phase 5 and is not yet
 implemented; non-desktop platforms report extraction as omitted.
@@ -360,8 +361,9 @@ implemented; non-desktop platforms report extraction as omitted.
    needed. Never equate omitted evidence with confirmed absence.
 
 Exit: synthetic text, path, curve, form and image fixtures have independently
-known expected geometry and pass. Repeatability on representative real corpus
-files remains open until a legally usable corpus is available.
+known expected geometry and pass. The local real-pattern corpus yields repeatable
+evidence on the sampled pages; broader coverage and redistribution rights remain
+open.
 
 ## Phase 5: region rendering
 

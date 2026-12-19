@@ -207,8 +207,8 @@ the phase 1 validation evidence available in this repository and the remaining
 platform, feature, safety and licensing gates. A production adapter now
 supports inspection and bounded text, vector and image-metadata extraction on
 Windows and Linux through disposable process workers. Synthetic extraction
-fixtures pass; repeatability against a legally usable real-pattern corpus and
-Linux release validation remain open. Other platform process boundaries are
+fixtures pass, as do repeatability checks on sampled pages from local patterns.
+Redistribution rights and Linux release validation remain open. Other platform process boundaries are
 future work. Region rendering and end-to-end import remain outstanding. Follow the detailed
 [PDFium implementation plan](pdfium_flutter_implementation_plan.md). Earlier
 PDFium, MuPDF and Poppler comparisons remain historical; they do not establish
