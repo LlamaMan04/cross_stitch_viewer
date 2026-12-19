@@ -8,13 +8,29 @@ import 'package:ffi/ffi.dart';
 import 'package:pdfium_flutter/pdfium_flutter.dart';
 
 import '../../parser/interfaces/pdf_engine.dart';
+import '../../parser/models/parser_options.dart';
 import '../../parser/models/parser_progress.dart';
 
 /// Maximum source size accepted by the disposable process protocol.
 const int _maxProcessSourceBytes = 256 * 1024 * 1024;
 
+/// Largest extraction evidence payload accepted from a helper process.
+const int _maxProcessEvidenceBytes = 16 * 1024 * 1024;
+
 /// Redacted failure values sent by the worker.
 enum _WorkerFailure { encrypted, malformed, worker }
+
+/// One typed, source-free worker response.
+class _WorkerReply {
+  /// Copies the bounded payload returned by one completed worker job.
+  _WorkerReply(this.type, this.payload);
+
+  /// Versioned protocol result type.
+  final int type;
+
+  /// Bounded operation result bytes.
+  final Uint8List payload;
+}
 
 /// Deadlines and cancellation for one disposable process job.
 class _WorkerDeadline {
@@ -255,6 +271,87 @@ class PdfiumRuntime {
     return result.future;
   }
 
+  /// Extracts one page through the disposable desktop worker protocol.
+  Future<Uint8List> extractPageEvidence(
+    Uint8List bytes,
+    int pageIndex,
+    ParserResourceLimits limits,
+    CancellationToken cancellation,
+  ) {
+    if (cancellation.isCancelled) {
+      return Future.error(const ParseOperationCancelled());
+    }
+    if (!Platform.isWindows && !Platform.isLinux) {
+      return Future.error(
+        const PdfEngineException(PdfEngineFailureKind.unsupported),
+      );
+    }
+    if (_closed) {
+      return Future.error(
+        const PdfEngineException(PdfEngineFailureKind.workerFailure),
+      );
+    }
+    final effectiveMaxSourceBytes = maxSourceBytes < _maxProcessSourceBytes
+        ? maxSourceBytes
+        : _maxProcessSourceBytes;
+    if (bytes.length > effectiveMaxSourceBytes ||
+        pageIndex < 0 ||
+        pageIndex > 0x7fffffff ||
+        pageIndex >= limits.pages) {
+      return Future.error(
+        const PdfEngineException(PdfEngineFailureKind.resourceLimit),
+      );
+    }
+    if (limits.stageTime <= Duration.zero || limits.jobTime <= Duration.zero) {
+      return Future.error(ArgumentError('Invalid worker deadline.'));
+    }
+    if (_busy) {
+      return Future.error(
+        const PdfEngineException(PdfEngineFailureKind.resourceLimit),
+      );
+    }
+    _busy = true;
+    final copy = Uint8List.fromList(bytes);
+    final result = Completer<Uint8List>();
+    final evidenceLimit = limits.stageMemoryBytes ~/ 2;
+    final boundedEvidenceLimit = evidenceLimit < _maxProcessEvidenceBytes
+        ? (evidenceLimit > 0 ? evidenceLimit : 1)
+        : _maxProcessEvidenceBytes;
+    _tail = _tail.then((_) async {
+      try {
+        if (cancellation.isCancelled) throw const ParseOperationCancelled();
+        final reply = await _processRequest(
+          copy,
+          cancellation,
+          operation: 2,
+          pageIndex: pageIndex,
+          objectLimit: limits.objects > 0x7fffffff
+              ? 0x7fffffff
+              : limits.objects,
+          depthLimit: limits.nestingDepth > 1024 ? 1024 : limits.nestingDepth,
+          evidenceLimit: boundedEvidenceLimit,
+          operationTimeout: limits.stageTime,
+          jobTimeout: limits.jobTime,
+        );
+        if (cancellation.isCancelled) throw const ParseOperationCancelled();
+        if (reply.type == 4) {
+          result.complete(reply.payload);
+        } else {
+          throw _failureForReply(reply.type);
+        }
+      } catch (error) {
+        result.completeError(
+          error is PdfEngineException || error is ParseOperationCancelled
+              ? error
+              : const PdfEngineException(PdfEngineFailureKind.workerFailure),
+        );
+      } finally {
+        _busy = false;
+      }
+    });
+    return result.future;
+  }
+
   /// Whether a request already owns the bounded worker queue.
   bool _busy = false;
 
@@ -265,6 +362,47 @@ class PdfiumRuntime {
     Duration operationTimeout,
     Duration jobTimeout,
   ) async {
+    final reply = await _processRequest(
+      bytes,
+      cancellation,
+      operation: 1,
+      operationTimeout: operationTimeout,
+      jobTimeout: jobTimeout,
+    );
+    if (reply.type != 1 || reply.payload.length != 4) {
+      throw _failureForReply(reply.type);
+    }
+    final count = ByteData.sublistView(reply.payload)
+        .getUint32(0, Endian.little);
+    if (count > 0x7fffffff) {
+      throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+    }
+    return count;
+  }
+
+  /// Maps a versioned helper result to its stable public failure category.
+  PdfEngineException _failureForReply(int type) => PdfEngineException(
+    type == 2
+        ? PdfEngineFailureKind.encrypted
+        : type == 3
+        ? PdfEngineFailureKind.malformed
+        : type == 6
+        ? PdfEngineFailureKind.resourceLimit
+        : PdfEngineFailureKind.workerFailure,
+  );
+
+  /// Runs one bounded operation in a fresh process and reaps it on every path.
+  Future<_WorkerReply> _processRequest(
+    Uint8List bytes,
+    CancellationToken cancellation, {
+    required int operation,
+    int pageIndex = 0,
+    int objectLimit = 0,
+    int depthLimit = 0,
+    int evidenceLimit = 0,
+    required Duration operationTimeout,
+    required Duration jobTimeout,
+  }) async {
     if (bytes.length > _maxProcessSourceBytes) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
     }
@@ -315,8 +453,11 @@ class PdfiumRuntime {
     var exitedNormally = false;
     try {
       // Read framed messages with a strict total bound, including trailing data.
-      final output = <int>[];
-      var offset = 0;
+      final chunks = <Uint8List?>[];
+      var currentChunk = 0;
+      var currentChunkOffset = 0;
+      var totalOutputBytes = 0;
+      var consumedOutputBytes = 0;
 
       // A nonzero exit must fail the exchange even if a pipe remains open.
       // A zero exit can precede delivery of buffered stdout, so keep reading.
@@ -337,26 +478,47 @@ class PdfiumRuntime {
       }
 
       Future<Uint8List> read(int length) async {
-        while (output.length - offset < length) {
-          if (!await monitor(iterator.moveNext())) {
-            throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        final result = Uint8List(length);
+        var written = 0;
+        while (written < length) {
+          while (currentChunk >= chunks.length) {
+            if (!await monitor(iterator.moveNext())) {
+              throw const PdfEngineException(
+                PdfEngineFailureKind.workerFailure,
+              );
+            }
+            if (iterator.current.length >
+                _maxProcessEvidenceBytes + 32 - totalOutputBytes) {
+              throw const PdfEngineException(
+                PdfEngineFailureKind.workerFailure,
+              );
+            }
+            final chunk = Uint8List.fromList(iterator.current);
+            chunks.add(chunk);
+            totalOutputBytes += chunk.length;
           }
-          if (iterator.current.length > 32 - output.length) {
-            throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+          final chunk = chunks[currentChunk]!;
+          final available = chunk.length - currentChunkOffset;
+          final copied = available < length - written
+              ? available
+              : length - written;
+          result.setRange(written, written + copied, chunk, currentChunkOffset);
+          written += copied;
+          currentChunkOffset += copied;
+          consumedOutputBytes += copied;
+          if (currentChunkOffset == chunk.length) {
+            chunks[currentChunk] = null;
+            currentChunk++;
+            currentChunkOffset = 0;
           }
-          output.addAll(iterator.current);
         }
-        final value = Uint8List.fromList(
-          output.sublist(offset, offset + length),
-        );
-        offset += length;
-        return value;
+        return result;
       }
 
       {
         final hello = ByteData.sublistView(await read(12));
         if (hello.getUint32(0, Endian.little) != 8 ||
-            hello.getUint32(4, Endian.little) != 2 ||
+            hello.getUint32(4, Endian.little) != 3 ||
             hello.getUint32(8, Endian.little) != _maxProcessSourceBytes) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
@@ -366,13 +528,21 @@ class PdfiumRuntime {
         final limit = maxSourceBytes < _maxProcessSourceBytes
             ? maxSourceBytes
             : _maxProcessSourceBytes;
-        final header = ByteData(24)
-          ..setUint32(0, 20 + bytes.length, Endian.little)
-          ..setUint32(4, 2, Endian.little)
+        final extraBytes = operation == 2 ? 16 : 0;
+        final header = ByteData(24 + extraBytes)
+          ..setUint32(0, 20 + extraBytes + bytes.length, Endian.little)
+          ..setUint32(4, 3, Endian.little)
           ..setUint32(8, id, Endian.little)
-          ..setUint32(12, 1, Endian.little)
+          ..setUint32(12, operation, Endian.little)
           ..setUint32(16, limit, Endian.little)
           ..setUint32(20, bytes.length, Endian.little);
+        if (operation == 2) {
+          header
+            ..setUint32(24, pageIndex, Endian.little)
+            ..setUint32(28, objectLimit, Endian.little)
+            ..setUint32(32, depthLimit, Endian.little)
+            ..setUint32(36, evidenceLimit, Endian.little);
+        }
         process.stdin.add(header.buffer.asUint8List());
         process.stdin.add(bytes);
         await monitor(process.stdin.close());
@@ -380,14 +550,23 @@ class PdfiumRuntime {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
         final response = ByteData.sublistView(await read(20));
-        if (response.getUint32(0, Endian.little) != 16 ||
-            response.getUint32(4, Endian.little) != 2 ||
+        final frameLength = response.getUint32(0, Endian.little);
+        final type = response.getUint32(12, Endian.little);
+        final payloadLength = response.getUint32(16, Endian.little);
+        if (frameLength != 16 + payloadLength ||
+            response.getUint32(4, Endian.little) != 3 ||
             response.getUint32(8, Endian.little) != id) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
-        final type = response.getUint32(12, Endian.little);
-        final value = response.getUint32(16, Endian.little);
-        if (offset != output.length ||
+        if (payloadLength > _maxProcessEvidenceBytes ||
+            (type != 1 && type != 4 && payloadLength != 0) ||
+            (type == 1 && payloadLength != 4)) {
+          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
+        }
+        final payload = payloadLength == 0
+            ? Uint8List(0)
+            : await read(payloadLength);
+        if (consumedOutputBytes != totalOutputBytes ||
             await monitor(iterator.moveNext()) ||
             await monitor(process.exitCode) != 0) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
@@ -396,17 +575,7 @@ class PdfiumRuntime {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
         exitedNormally = true;
-        if (type == 1 && value <= 0x7fffffff) return value;
-        if (value != 0) {
-          throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
-        }
-        throw PdfEngineException(
-          type == 2
-              ? PdfEngineFailureKind.encrypted
-              : type == 3
-              ? PdfEngineFailureKind.malformed
-              : PdfEngineFailureKind.workerFailure,
-        );
+        return _WorkerReply(type, payload);
       }
     } finally {
       deadline.dispose();

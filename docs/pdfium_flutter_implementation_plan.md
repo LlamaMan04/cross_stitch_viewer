@@ -11,11 +11,13 @@ complete import pipeline. Keep `PatternDocument` and user progress independent.
 
 Current state: `lib/parser/interfaces/pdf_engine.dart` defines inspection,
 page extraction and region rendering; `ParserCoordinator` uses an injected
-engine and review builder. A production inspection adapter and serialized
-PDFium worker now exist under `lib/infrastructure/pdf/`; extraction and region
-rendering remain unavailable. `pdfium_flutter` 0.4.4 is pinned and its native
-library has passed a Windows x64 loading smoke test. Fake engines support the
-parser tests.
+engine and review builder. The production adapter supports inspection and
+bounded text, path, nested-form and image-metadata extraction on Windows and
+Linux through the disposable worker. Region rendering remains unavailable.
+Other platforms retain inspection through the isolate fallback and report page
+extraction as omitted. `pdfium_flutter` 0.4.4 is pinned and its native library
+has passed a Windows x64 loading smoke test. Fake engines support the parser
+tests.
 The ABI shims in `tools/pdf_engine_eval/native` and their Dart test support are
 evaluation code, not a production adapter. Existing Windows evaluation results
 describe a separately built PDFium, not the plugin's bundled binary.
@@ -72,10 +74,9 @@ Deferred outside the current project plan:
   offline-build procedures.
 
 These deferred checks remain documented follow-up work, not phase 1 exit
-criteria for the current plan. Phase 2 implementation is complete for the
-current Windows and Linux inspection scope; its remaining host validation and
-other-platform process boundaries are deferred below. Phase 3 is complete for
-the inspection-only scope described below.
+criteria for the current plan. Phases 2 and 3 are implemented for Windows and
+Linux inspection and extraction; their remaining host validation and
+other-platform process boundaries are deferred below.
 Web is out of scope.
 
 ## Phase 2: runtime, sessions and failure boundary
@@ -175,14 +176,15 @@ from a different working directory. Linux Flutter packaging and clean-host
 behavior still require release-build verification, including the library's
 transitive dependencies.
 
-The Windows and Linux helpers use protocol version 2 for inspection. Version 2
-requires the encryption check, so older helpers fail the handshake. Frames use
-32-bit little-endian lengths. The worker announces its version and source
-ceiling; requests carry an ID, operation, source limit and bytes, and responses
-carry the ID and a typed result. Both ends validate sizes and values and cap
-input at 256 MiB. Larger extraction and image results need a separate bounded
-transfer design. On Windows and Linux the parent can terminate the worker during
-an active native call. A local
+The Windows and Linux helpers use protocol version 3 for inspection and page
+extraction. Version 3 requires the encryption check, so older helpers fail the
+handshake. Frames use 32-bit little-endian lengths. The worker announces its
+version and source ceiling; requests carry an ID, operation, source limit and
+bytes, with page index and traversal/result limits for extraction. Responses
+carry the ID, typed result, and a bounded payload. Both ends validate sizes and
+values and cap input at 256 MiB and extraction evidence at 16 MiB. Larger
+evidence returns a typed resource-limit failure. On Windows and Linux the
+parent can terminate the worker during an active native call. A local
 Windows release build and fixture tests exercise the packaged files; verification
 on a clean host remains outstanding. Windows and Linux fixture tests require a
 release build first (`flutter build windows` or `flutter build linux`).
@@ -236,9 +238,9 @@ short-lived peaks and total application memory may be higher. These figures are
 local observations, not performance guarantees or a basis for worker reuse.
 
 1. Introduce a worker client behind `PdfiumEngine`, preserving the `PdfEngine`
-   contract. Begin with inspection, the only operation currently implemented;
-   add extraction and rendering to the protocol as those operations are built.
-   The worker owns all PDFium initialization, documents, buffers and pointers.
+   contract. Inspection and bounded evidence extraction use the versioned
+   protocol; region rendering remains future work. The worker owns all PDFium
+   initialization, documents, buffers and pointers.
    Keep the existing process gate rules for any PDFium consumers within each
    process. Close normal job resources before worker exit.
 2. Build a small Windows helper executable and include it in the release
@@ -288,7 +290,7 @@ unavailable.
 
 ## Phase 3: inspection and policy
 
-Status: complete for the current inspection-only adapter. The Windows fixture
+Status: complete for inspection and extraction policy. The Windows fixture
 tests exercise a locally built release worker; other-platform packaging and
 clean-host validation remain subject to the Phase 2 follow-up work.
 
@@ -313,28 +315,42 @@ The source and page ceilings are enforced before adapter page traversal, and
 the worker rejects password-protected and empty-password encrypted fixtures.
 Tests cover encrypted, unencrypted and unknown coordinator findings, source and
 page limits, empty, malformed and truncated sources, and worker deadlines and
-failures. Extraction and rendering are unavailable; page-index validation and
-their traversal and raster budgets must be implemented with those operations in
-Phases 4 and 5. Native resource consumption is not bounded by these checks.
+failures. Extraction validates page indexes and applies bounded traversal and
+evidence budgets in Phase 4. Region raster budgets are implemented with Phase
+5 rendering. Native resource consumption is not bounded by these checks.
 The stable capability keys, their scope and current findings are documented in
 [`pdfium_capabilities.md`](pdfium_capabilities.md). Reports identify the
 adapter and pinned Dart package and explicitly leave the native build unknown.
 
 ## Phase 4: extraction and coordinates
 
+Status: implemented for bounded Windows/Linux page evidence extraction. The
+coordinate contract, extraction mappers, worker protocol and synthetic fixture
+tests below are in place. Generated CC0 fixtures verify text, vectors, cubic
+curves, nested forms, image metadata, crop/media offsets and rotations. No
+licensed real cross-stitch PDF corpus is currently checked in, so repeatability
+against representative real patterns remains an open corpus gate. Linux
+release packaging and Dart integration execution also remain unverified under
+the Phase 2 host-validation follow-up. Rendering is Phase 5 and is not yet
+implemented; non-desktop platforms report extraction as omitted.
+
 1. Specify unrotated page coordinates, media/crop box origins, rotation, and
    handling of clipped or out-of-page evidence. Implement one tested conversion
    layer for PDF user space, object matrices, nested forms and rendered pixels.
    Verify non-zero box origins and all four rotations with known landmarks.
-2. Extract text and character bounds with Unicode, font identity, original
-   glyph codes and transforms only where the binding and engine provide them.
-   Do not equate Unicode code points with original glyph codes. Preserve unknown
-   mappings and record incomplete evidence rather than inventing symbols.
+2. Extract text and character bounds with Unicode, descriptive font face and
+   flags, and transforms where the binding exposes them. Original glyph codes
+   and stable font identity are not exposed by the pinned binding, so they
+   remain absent and are reported as omissions. Do not equate Unicode code
+   points with original glyph codes. Preserve unknown mappings and record
+   incomplete evidence rather than inventing symbols.
 3. Walk page objects and nested forms with explicit depth, object-count and
    result-size budgets. Map move, line, curve and close commands and paint
    operations where available. Apply composed transforms, account for clipping
    where reliably available, and report unsupported constructs rather than
-   silently presenting incomplete paths as complete. Protect against cycles.
+   silently presenting incomplete paths as complete. Clipping state is not
+   exposed by the current binding and is explicitly omitted. Protect against
+   cycles.
 4. Inventory image bounds, pixel dimensions, color space and transform where
    available, without decoding full images merely for metadata. Enforce image
    and evidence limits where measurable; declare gaps in capabilities.
@@ -344,7 +360,8 @@ adapter and pinned Dart package and explicitly leave the native build unknown.
    needed. Never equate omitted evidence with confirmed absence.
 
 Exit: synthetic text, path, curve, form and image fixtures have independently
-known expected geometry; supported real corpus files yield repeatable evidence.
+known expected geometry and pass. Repeatability on representative real corpus
+files remains open until a legally usable corpus is available.
 
 ## Phase 5: region rendering
 

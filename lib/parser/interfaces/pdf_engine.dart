@@ -71,15 +71,71 @@ class PdfSourceInspection {
 }
 
 /// Extracted native text and its location on a page.
+///
+/// This record contains Dart-owned values only. Adapters copy all native data
+/// before releasing the text page, page, document, or native input buffer.
 class PdfTextSpan {
   /// Creates a native text span.
   PdfTextSpan({
     required this.text,
     required this.bounds,
     this.fontId,
+    this.fontFaceName,
+    this.fontFlags,
     Iterable<int> glyphCodes = const [],
+    this.glyphCodeMapping = PdfEvidenceStatus.unavailable,
+    Iterable<String?> characterText = const [],
+    this.characterTextStatus = PdfEvidenceStatus.unavailable,
+    Iterable<PageRect?> characterBounds = const [],
+    this.characterBoundsStatus = PdfEvidenceStatus.unavailable,
+    this.textStatus = PdfEvidenceStatus.complete,
     this.transform,
-  }) : glyphCodes = List.unmodifiable(glyphCodes);
+  }) : glyphCodes = List.unmodifiable(glyphCodes),
+       characterText = List.unmodifiable(characterText),
+       characterBounds = List.unmodifiable(characterBounds) {
+    if (glyphCodeMapping == PdfEvidenceStatus.unavailable &&
+        this.glyphCodes.isNotEmpty) {
+      throw ArgumentError('Unavailable glyph mapping cannot contain codes.');
+    }
+    if (characterBoundsStatus == PdfEvidenceStatus.unavailable &&
+        this.characterBounds.any((bound) => bound != null)) {
+      throw ArgumentError('Unavailable character bounds cannot contain data.');
+    }
+    if (textStatus == PdfEvidenceStatus.unavailable && text.isNotEmpty) {
+      throw ArgumentError('Unavailable text cannot contain extracted content.');
+    }
+    if (characterBoundsStatus == PdfEvidenceStatus.complete &&
+        this.characterBounds.any((bound) => bound == null)) {
+      throw ArgumentError('Complete character bounds cannot contain gaps.');
+    }
+    if (characterBoundsStatus == PdfEvidenceStatus.partial &&
+        (this.characterBounds.isEmpty ||
+            this.characterBounds.every((bound) => bound == null) ||
+            this.characterBounds.every((bound) => bound != null))) {
+      throw ArgumentError(
+        'Partial character bounds must have values and gaps.',
+      );
+    }
+    if (characterTextStatus == PdfEvidenceStatus.unavailable &&
+        this.characterText.any((value) => value != null)) {
+      throw ArgumentError('Unavailable character text cannot contain data.');
+    }
+    if (characterTextStatus == PdfEvidenceStatus.complete &&
+        this.characterText.any((value) => value == null)) {
+      throw ArgumentError('Complete character text cannot contain gaps.');
+    }
+    if (characterTextStatus == PdfEvidenceStatus.partial &&
+        (this.characterText.isEmpty ||
+            this.characterText.every((value) => value == null) ||
+            this.characterText.every((value) => value != null))) {
+      throw ArgumentError('Partial character text must have values and gaps.');
+    }
+    if (this.characterText.isNotEmpty &&
+        this.characterBounds.isNotEmpty &&
+        this.characterText.length != this.characterBounds.length) {
+      throw ArgumentError('Per-character evidence must use aligned indexes.');
+    }
+  }
 
   /// Source text; transient evidence only.
   final String text;
@@ -90,11 +146,50 @@ class PdfTextSpan {
   /// Engine-provided font identifier, scoped to the source document.
   final String? fontId;
 
+  /// Engine-reported face name; this is descriptive metadata, not a stable ID.
+  final String? fontFaceName;
+
+  /// PDF font descriptor flags reported by the engine, when available.
+  final int? fontFlags;
+
   /// Original glyph codes, which need not be Unicode.
   final List<int> glyphCodes;
 
+  /// Whether original character codes were exposed by the native engine.
+  /// Unicode values must never be substituted for missing glyph codes.
+  final PdfEvidenceStatus glyphCodeMapping;
+
+  /// Optional Unicode text for each engine character, in engine order.
+  /// Null entries indicate that PDFium did not provide a Unicode mapping.
+  final List<String?> characterText;
+
+  /// Completeness of the per-character Unicode mapping.
+  final PdfEvidenceStatus characterTextStatus;
+
+  /// One optional bound per engine character when the binding supplies them.
+  /// A null entry represents a character whose bounds could not be obtained.
+  final List<PageRect?> characterBounds;
+
+  /// Completeness of [characterBounds] for this text span.
+  final PdfEvidenceStatus characterBoundsStatus;
+
+  /// Completeness of the extracted text for this span.
+  final PdfEvidenceStatus textStatus;
+
   /// Optional transform from text space to unrotated page space.
   final PageTransform? transform;
+}
+
+/// Whether a kind of extracted evidence is present and complete.
+enum PdfEvidenceStatus {
+  /// All evidence for this field was obtained.
+  complete,
+
+  /// Some evidence was obtained, but one or more values are missing.
+  partial,
+
+  /// The engine or adapter did not provide this evidence.
+  unavailable,
 }
 
 /// A vector path command and its page-space coordinates.
@@ -145,6 +240,7 @@ class PdfImageEvidence {
     required this.width,
     required this.height,
     this.colorSpace,
+    this.colorSpaceCode,
     this.transform,
   }) {
     if (width <= 0 || height <= 0) {
@@ -164,11 +260,18 @@ class PdfImageEvidence {
   /// Source color space, when available.
   final String? colorSpace;
 
+  /// Native PDFium color-space code preserved when no stable name is known.
+  final int? colorSpaceCode;
+
   /// Image-space to page-space transform, when available.
   final PageTransform? transform;
 }
 
 /// Extraction evidence for one zero-based source page.
+///
+/// The constructor takes defensive copies of all collections. Its nested
+/// evidence types are immutable value records, so the result remains valid
+/// after native page resources are released.
 class ExtractedPdfPage {
   /// Copies native text evidence from the adapter.
   ExtractedPdfPage({
@@ -180,9 +283,11 @@ class ExtractedPdfPage {
     this.rotationDegrees = 0,
     Iterable<PdfVectorPath> paths = const [],
     Iterable<PdfImageEvidence> images = const [],
+    Iterable<String> omissions = const [],
   }) : textSpans = List.unmodifiable(textSpans),
        paths = List.unmodifiable(paths),
-       images = List.unmodifiable(images) {
+       images = List.unmodifiable(images),
+       omissions = List.unmodifiable(omissions) {
     if (pageIndex < 0 || ![0, 90, 180, 270].contains(rotationDegrees)) {
       throw ArgumentError('Invalid page index or rotation.');
     }
@@ -211,6 +316,12 @@ class ExtractedPdfPage {
 
   /// Embedded image metadata.
   final List<PdfImageEvidence> images;
+
+  /// Stable, redacted reason keys why any page evidence may be incomplete.
+  ///
+  /// An empty list means no omission was reported; it does not prove that
+  /// unsupported native content is absent unless the adapter says so.
+  final List<String> omissions;
 }
 
 /// Bounded, tightly packed RGBA8 pixels in sRGB, top row first.
@@ -299,6 +410,9 @@ abstract interface class PdfEngine {
   );
 
   /// Extracts one page of native evidence.
+  ///
+  /// The returned page must not retain native pointers, buffers, or mutable
+  /// collection views; all evidence is copied before native handles close.
   Future<ExtractedPdfPage> extractPage(
     Uint8List bytes,
     int pageIndex,

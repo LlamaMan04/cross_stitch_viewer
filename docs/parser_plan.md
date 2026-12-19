@@ -203,12 +203,13 @@ PDFium through `pdfium_flutter` is the selected native engine integration. The
 project pins version 0.4.4, and dependency resolution, Windows x64 native loading
 and release builds for Windows x64 and Android have been checked on one host.
 The [PDFium implementation plan](pdfium_flutter_implementation_plan.md) records
-the phase 1 validation evidence available in this repository and the remaining platform, feature,
-safety and licensing gates. A production adapter now supports inspection only;
-Windows and Linux inspection use disposable process workers, with clean-host
-and Linux release validation deferred. Other platform process boundaries are
-future work. Page extraction, region rendering and end-to-end import remain
-outstanding. Follow the detailed
+the phase 1 validation evidence available in this repository and the remaining
+platform, feature, safety and licensing gates. A production adapter now
+supports inspection and bounded text, vector and image-metadata extraction on
+Windows and Linux through disposable process workers. Synthetic extraction
+fixtures pass; repeatability against a legally usable real-pattern corpus and
+Linux release validation remain open. Other platform process boundaries are
+future work. Region rendering and end-to-end import remain outstanding. Follow the detailed
 [PDFium implementation plan](pdfium_flutter_implementation_plan.md). Earlier
 PDFium, MuPDF and Poppler comparisons remain historical; they do not establish
 the behavior of the plugin's packaged PDFium build.
@@ -219,9 +220,10 @@ Implement the selected engine as a narrow adapter:
    links, forms, embedded files, or attachments.
 2. Report encryption state, page count, page dimensions, rotations, and
    supported/omitted feature classes.
-3. Extract native text spans with font identifiers, glyph codepoints,
-   transforms, bounding boxes, and reading order where available.
-4. Extract vector paths, paint operations, clipping, and embedded-image
+3. Extract native text spans with Unicode, transforms, bounding boxes, and
+   reading order where available. The pinned binding does not expose stable
+   font identifiers or original glyph codes; report those omissions explicitly.
+4. Extract vector paths, paint operations, and embedded-image
    metadata where the engine supports them.
 5. Render a bounded page or source rectangle at requested DPI with its exact
    transform and color-space result.

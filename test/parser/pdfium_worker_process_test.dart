@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stitch_scope/infrastructure/pdf/pdfium_runtime.dart';
 import 'package:stitch_scope/parser/interfaces/pdf_engine.dart';
+import 'package:stitch_scope/parser/models/parser_options.dart';
 import 'package:stitch_scope/parser/models/parser_progress.dart';
 
 /// Exercises process failures in a standalone helper, never in the test runner.
@@ -44,6 +45,22 @@ void main() {
     cancellation ?? CancellationToken(),
     operationTimeout: operation,
     jobTimeout: job,
+  );
+
+  ParserResourceLimits limits() => ParserResourceLimits(
+    sourceBytes: 1024,
+    pages: 10,
+    decompressedBytes: 1024,
+    objects: 100,
+    nestingDepth: 10,
+    imageDimension: 64,
+    imagePixels: 4096,
+    renderDpi: 72,
+    crops: 10,
+    stageTime: const Duration(seconds: 2),
+    jobTime: const Duration(seconds: 5),
+    stageMemoryBytes: 1024 * 1024,
+    totalMemoryBytes: 2 * 1024 * 1024,
   );
 
   setUpAll(() async {
@@ -136,6 +153,53 @@ void main() {
     },
     skip: !supported,
   );
+
+  test('versioned extraction request transfers a bounded payload', () async {
+    final worker = runtime();
+    try {
+      final payload = await worker.extractPageEvidence(
+        Uint8List.fromList([8]),
+        0,
+        limits(),
+        CancellationToken(),
+      );
+      expect(payload, [1, 0, 0, 0]);
+    } finally {
+      await worker.close();
+    }
+  }, skip: !supported);
+
+  test('extraction operation deadline terminates a blocked worker', () async {
+    final worker = runtime();
+    final bounded = ParserResourceLimits(
+      sourceBytes: 1024,
+      pages: 10,
+      decompressedBytes: 1024,
+      objects: 100,
+      nestingDepth: 10,
+      imageDimension: 64,
+      imagePixels: 4096,
+      renderDpi: 72,
+      crops: 10,
+      stageTime: const Duration(milliseconds: 300),
+      jobTime: const Duration(seconds: 2),
+      stageMemoryBytes: 1024 * 1024,
+      totalMemoryBytes: 2 * 1024 * 1024,
+    );
+    try {
+      await expectLater(
+        worker.extractPageEvidence(
+          Uint8List.fromList([1]),
+          0,
+          bounded,
+          CancellationToken(),
+        ),
+        throwsA(limit),
+      );
+    } finally {
+      await worker.close();
+    }
+  }, skip: !supported);
 
   test(
     'cancellation interrupts blocked work and permits a later job',

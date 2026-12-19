@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "../pdfium_worker_protocol.h"
+#include "../pdfium_worker_extract.h"
 
 int main() {
   // Resolve the library relative to this executable, independent of cwd.
@@ -27,31 +27,55 @@ int main() {
   using Count = int (*)(void*);
   using Error = unsigned long (*)();
   using Close = void (*)(void*);
-  const auto init = reinterpret_cast<Init>(dlsym(module, "FPDF_InitLibrary"));
-  const auto destroy = reinterpret_cast<Init>(dlsym(module, "FPDF_DestroyLibrary"));
-  const auto load = reinterpret_cast<Load>(dlsym(module, "FPDF_LoadMemDocument64"));
-  const auto count = reinterpret_cast<Count>(dlsym(module, "FPDF_GetPageCount"));
-  const auto security = reinterpret_cast<Count>(dlsym(module, "FPDF_GetSecurityHandlerRevision"));
-  const auto error = reinterpret_cast<Error>(dlsym(module, "FPDF_GetLastError"));
-  const auto close = reinterpret_cast<Close>(dlsym(module, "FPDF_CloseDocument"));
+  auto lookup = [module](const char* name) -> void* { return dlsym(module, name); };
+  const auto init = reinterpret_cast<Init>(lookup("FPDF_InitLibrary"));
+  const auto destroy = reinterpret_cast<Init>(lookup("FPDF_DestroyLibrary"));
+  const auto load = reinterpret_cast<Load>(lookup("FPDF_LoadMemDocument64"));
+  const auto count = reinterpret_cast<Count>(lookup("FPDF_GetPageCount"));
+  const auto security = reinterpret_cast<Count>(lookup("FPDF_GetSecurityHandlerRevision"));
+  const auto error = reinterpret_cast<Error>(lookup("FPDF_GetLastError"));
+  const auto close = reinterpret_cast<Close>(lookup("FPDF_CloseDocument"));
   if (!init || !destroy || !load || !count || !security || !error || !close) {
     dlclose(module);
     return 1;
   }
 
-  // Negotiate the protocol before accepting a bounded inspection request.
-  uint32_t id = 0;
-  uint32_t size = 0;
-  std::vector<unsigned char> bytes;
-  if (!protocol::Handshake() || !protocol::Request(&id, &bytes, &size)) return 1;
+  protocol::RequestData request;
+  if (!protocol::Handshake() || !protocol::Request(&request)) return 1;
   init();
-  void* document = load(bytes.data(), size, nullptr);
-  // Negative results are redacted errors; nonnegative values are page counts.
-  const int32_t result = document ? (security(document) == -1 ? count(document) : -1)
-                                  : (error() == 4 ? -1 : -2);
+  void* document = load(request.bytes.data(), request.byte_size, nullptr);
+  uint32_t response_type = 7;
+  std::vector<unsigned char> payload;
+  if (!document) response_type = error() == 4 ? 2 : 3;
+  else if (security(document) != -1) response_type = 2;
+  else if (request.operation == 1) {
+    const int page_count = count(document);
+    if (page_count < 0) response_type = 3;
+    else {
+      response_type = 1;
+      payload = {static_cast<unsigned char>(page_count),
+                 static_cast<unsigned char>(page_count >> 8),
+                 static_cast<unsigned char>(page_count >> 16),
+                 static_cast<unsigned char>(page_count >> 24)};
+    }
+  } else {
+    extraction::Api api{};
+    const int page_count = count(document);
+    if (!extraction::LoadApi(lookup, &api)) response_type = 7;
+    else if (page_count < 0 || request.page_index >= static_cast<uint32_t>(page_count)) response_type = 6;
+    else {
+      extraction::Writer writer(request.evidence_limit);
+      std::set<std::string> omissions;
+      if (extraction::Extract(api, document, request, &writer, &omissions)) {
+        response_type = 4;
+        payload = writer.take_data();
+      } else response_type = 6;
+    }
+  }
   if (document) close(document);
   destroy();
-  const bool written = protocol::Response(id, result);
+  const bool written = protocol::Response(request.id, response_type,
+      payload.empty() ? nullptr : payload.data(), static_cast<uint32_t>(payload.size()));
   dlclose(module);
   return written ? 0 : 1;
 }

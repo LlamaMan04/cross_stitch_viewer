@@ -27,7 +27,7 @@ def stream(contents):
 
 
 def main():
-    """Write the three reproducible evaluation fixtures."""
+    """Write reproducible policy, text, vector, form, and image fixtures."""
     destination = Path(__file__).resolve().parents[2] / "test/parser/engine_fixtures"
     destination.mkdir(parents=True, exist_ok=True)
     catalog = "<< /Type /Catalog /Pages 2 0 R >>"
@@ -46,11 +46,41 @@ def main():
         stream(grid),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ])
+    cubic_path = pdf_document([
+        catalog, pages,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+        "/Resources << >> /Contents 4 0 R >>",
+        stream("10 20 m 20 30 40 50 60 70 c S\n"),
+    ])
+    nested_forms = pdf_document([
+        catalog, pages,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+        "/Resources << /XObject << /Outer 5 0 R >> >> /Contents 4 0 R >>",
+        stream("/Outer Do\n"),
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 40 40] "
+        "/Matrix [1 0 0 1 10 5] /Resources << /XObject << /Inner 6 0 R >> >> "
+        + stream("/Inner Do\n"),
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] "
+        "/Matrix [0 1 -1 0 20 0] /Resources << >> "
+        + stream("0 0 m 10 10 l S\n"),
+    ])
+    image_metadata = pdf_document([
+        catalog, pages,
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+        "/Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+        stream("q 20 0 0 10 30 40 cm /Im0 Do Q\n"),
+        "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 "
+        "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode "
+        + stream("00ff0000ff00>"),
+    ])
     # An incomplete page object and absent trailer leave no recoverable page tree.
     malformed = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids ["
     for name, data in (
         ("rotated_crop.pdf", rotated),
         ("vector_grid_text.pdf", vectors),
+        ("cubic_path.pdf", cubic_path),
+        ("nested_forms.pdf", nested_forms),
+        ("image_metadata.pdf", image_metadata),
         ("truncated_page_tree.pdf", malformed),
     ):
         (destination / name).write_bytes(data)
