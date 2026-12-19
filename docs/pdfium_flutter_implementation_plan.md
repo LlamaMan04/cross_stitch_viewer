@@ -72,8 +72,10 @@ Deferred outside the current project plan:
   offline-build procedures.
 
 These deferred checks remain documented follow-up work, not phase 1 exit
-criteria for the current plan. Phase 2 is in progress, followed by
-phases 3 onward as described below. Web is out of scope.
+criteria for the current plan. Phase 2 implementation is complete for the
+current Windows and Linux inspection scope; its remaining host validation and
+other-platform process boundaries are deferred below. Phase 3 is now active.
+Web is out of scope.
 
 ## Phase 2: runtime, sessions and failure boundary
 
@@ -109,7 +111,14 @@ Completed work in the current implementation:
   successful opens, and calls after disposal. Native inspection tests cover
   source limits, malformed input and encryption.
 
-Phase 2 remains in progress; the remaining requirements follow.
+Phase 2 status: complete for the current inspection implementation on Windows
+and Linux, with the limitations and follow-up work below explicitly deferred.
+The current app must report process crash containment and hard interruption as
+unavailable on platforms that use the isolate fallback. The process boundary
+is implemented for Windows and Linux inspection, but the evidence is not yet
+complete enough to claim release-ready containment on every target.
+
+The following requirements are implemented for the current scope:
 
 1. Define one owner for PDFium initialization, serialization and shutdown.
    Follow the selected package version's process-wide gate requirements and
@@ -133,16 +142,17 @@ Phase 2 remains in progress; the remaining requirements follow.
    values; never include file paths, source bytes, extracted text, passwords or
    native messages in reports. Distinguish load failure from worker failure.
 
-Exit: deterministic disposal and typed failures on success, cancellation and
-failure paths; no unverified claim of crash containment or hard timeouts.
+Current-scope exit: deterministic disposal and typed failures on success,
+cancellation and failure paths for implemented inspection paths; no unverified
+claim of crash containment or hard timeouts.
 
 ### Worker process implementation
 
-The existing isolate is an interim runtime. A native crash in it can terminate
-the application. Implement a separate process for PDFium, starting with Windows,
-and run one import job per worker. A worker crash should fail the active import;
-a subsequent import starts a fresh worker. Keep the isolate runtime only on
-targets where the application explicitly accepts its weaker failure boundary.
+The existing isolate remains the fallback where a process worker is not
+implemented. A native crash in it can terminate the application. Windows and
+Linux inspection use a separate process per request; other platform process
+implementations are future work. A worker crash fails the active request and a
+subsequent request starts a fresh worker on the implemented process targets.
 
 ```text
 Flutter app -> PdfEngine adapter -> worker client -- IPC --> worker process
@@ -195,6 +205,24 @@ with the previously downloaded PDFium library and passed valid and malformed
 fixture protocol checks from a different working directory. Linux release
 packaging, Linux execution of the Dart failure harness and clean-host checks
 remain outstanding; this Ubuntu installation has no Linux Dart SDK.
+
+Deferred Phase 2 follow-up work:
+
+- Verify the Windows packaged helper and dependencies on a clean host.
+- Build and verify Linux Flutter release packaging, run the Linux Dart process
+  failure harness and real PDFium fixture tests, and check clean-host behavior
+  including transitive library dependencies.
+- Implement and verify a macOS worker, including signing and sandbox behavior.
+- Investigate a separate-process Android service and establish a supported
+  process boundary and distribution path for iOS. Until then, these platforms
+  use the isolate fallback and must report its weaker failure boundary.
+- Measure repeated source transfer/open costs in the import workflow. Keep the
+  per-operation open/close ownership model unless measurements justify a
+  job-scoped session design.
+
+These items are follow-up work and do not block starting Phase 3. Do not claim
+release-ready worker containment on a target until its packaged worker passes
+the crash, blocked-operation, cancellation, cleanup and recovery checks there.
 
 On the local Windows release build, five runs of
 `python tools/pdf_engine_eval/benchmark_windows_worker.py` gave median startup,
@@ -258,6 +286,8 @@ blocked operation; unverified targets explicitly report those capabilities as
 unavailable.
 
 ## Phase 3: inspection and policy
+
+Status: active.
 
 1. Check source-byte ceiling before native allocation, then open from bytes.
    Obtain page count and reject excessive counts before page traversal. Validate
