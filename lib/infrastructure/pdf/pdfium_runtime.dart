@@ -173,7 +173,7 @@ class PdfiumRuntime {
 
   /// Opens a source for one operation and returns its page count.
   ///
-  /// A successful open does not establish that the source is unencrypted.
+  /// Rejects protected sources before returning the count.
   Future<int> pageCount(
     Uint8List bytes,
     CancellationToken cancellation, {
@@ -356,7 +356,7 @@ class PdfiumRuntime {
       {
         final hello = ByteData.sublistView(await read(12));
         if (hello.getUint32(0, Endian.little) != 8 ||
-            hello.getUint32(4, Endian.little) != 1 ||
+            hello.getUint32(4, Endian.little) != 2 ||
             hello.getUint32(8, Endian.little) != _maxProcessSourceBytes) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
@@ -368,7 +368,7 @@ class PdfiumRuntime {
             : _maxProcessSourceBytes;
         final header = ByteData(24)
           ..setUint32(0, 20 + bytes.length, Endian.little)
-          ..setUint32(4, 1, Endian.little)
+          ..setUint32(4, 2, Endian.little)
           ..setUint32(8, id, Endian.little)
           ..setUint32(12, 1, Endian.little)
           ..setUint32(16, limit, Endian.little)
@@ -381,7 +381,7 @@ class PdfiumRuntime {
         }
         final response = ByteData.sublistView(await read(20));
         if (response.getUint32(0, Endian.little) != 16 ||
-            response.getUint32(4, Endian.little) != 1 ||
+            response.getUint32(4, Endian.little) != 2 ||
             response.getUint32(8, Endian.little) != id) {
           throw const PdfEngineException(PdfEngineFailureKind.workerFailure);
         }
@@ -488,7 +488,9 @@ void _pdfiumWorker(SendPort replies) {
                 : _WorkerFailure.malformed;
           } else {
             try {
-              result = pdfium.FPDF_GetPageCount(document);
+              result = pdfium.FPDF_GetSecurityHandlerRevision(document) == -1
+                  ? pdfium.FPDF_GetPageCount(document)
+                  : _WorkerFailure.encrypted;
             } finally {
               pdfium.FPDF_CloseDocument(document);
             }

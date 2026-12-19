@@ -205,8 +205,8 @@ and release builds for Windows x64 and Android have been checked on one host.
 The [PDFium implementation plan](pdfium_flutter_implementation_plan.md) records
 the phase 1 validation evidence available in this repository and the remaining platform, feature,
 safety and licensing gates. A production adapter now supports inspection only;
-page extraction, region rendering, a separate worker process, and end-to-end
-import remain outstanding. Follow the detailed
+page extraction, region rendering, verified process isolation across targets,
+and end-to-end import remain outstanding. Follow the detailed
 [PDFium implementation plan](pdfium_flutter_implementation_plan.md). Earlier
 PDFium, MuPDF and Poppler comparisons remain historical; they do not establish
 the behavior of the plugin's packaged PDFium build.

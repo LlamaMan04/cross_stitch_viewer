@@ -21,7 +21,7 @@ class PdfiumEngine implements PdfEngine {
   CapabilityReport get capabilities => CapabilityReport({
     'source-bytes': CapabilitySupport.supported,
     'page-count-limit': CapabilitySupport.supported,
-    'encryption-detection': CapabilitySupport.omitted,
+    'encryption-detection': CapabilitySupport.supported,
     'text': CapabilitySupport.omitted,
     'paths': CapabilitySupport.omitted,
     'images': CapabilitySupport.omitted,
@@ -48,8 +48,8 @@ class PdfiumEngine implements PdfEngine {
     if (count > limits.pages) {
       throw const PdfEngineException(PdfEngineFailureKind.resourceLimit);
     }
-    // A successful open does not prove absence of empty-password encryption.
-    return PdfSourceInspection(pageCount: count, isEncrypted: null);
+    // The runtime rejects protected documents, including those opened without a password.
+    return PdfSourceInspection(pageCount: count, isEncrypted: false);
   }
 
   @override

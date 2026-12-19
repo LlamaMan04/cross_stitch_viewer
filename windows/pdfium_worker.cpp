@@ -31,9 +31,10 @@ int main() {
   auto destroy = reinterpret_cast<Init>(GetProcAddress(dll, "FPDF_DestroyLibrary"));
   auto load = reinterpret_cast<Load>(GetProcAddress(dll, "FPDF_LoadMemDocument64"));
   auto count = reinterpret_cast<Count>(GetProcAddress(dll, "FPDF_GetPageCount"));
+  auto security = reinterpret_cast<Count>(GetProcAddress(dll, "FPDF_GetSecurityHandlerRevision"));
   auto error = reinterpret_cast<Error>(GetProcAddress(dll, "FPDF_GetLastError"));
   auto close = reinterpret_cast<Close>(GetProcAddress(dll, "FPDF_CloseDocument"));
-  if (!init || !destroy || !load || !count || !error || !close) return 1;
+  if (!init || !destroy || !load || !count || !security || !error || !close) return 1;
   // Negotiate the protocol before accepting a bounded inspection request.
   uint32_t id = 0;
   uint32_t size = 0;
@@ -42,7 +43,8 @@ int main() {
   init();
   void* document = load(bytes.data(), size, nullptr);
   // Negative values represent redacted failures; nonnegative values are counts.
-  int32_t result = document ? count(document) : (error() == 4 ? -1 : -2);
+  int32_t result = document ? (security(document) == -1 ? count(document) : -1)
+                            : (error() == 4 ? -1 : -2);
   if (document) close(document);
   destroy();
   const bool written = protocol::Response(id, result);

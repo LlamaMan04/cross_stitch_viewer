@@ -36,7 +36,7 @@ Future<void> main(List<String> args) async {
   if (mode == 'startupHang') return hang();
   if (mode == 'startupCrash') exit(23);
   if (mode == 'badHello') return writeWords([8, 99, 256 * 1024 * 1024]);
-  await writeWords([8, 1, 256 * 1024 * 1024]);
+  await writeWords([8, 2, 256 * 1024 * 1024]);
   if (mode == 'brokenPipe') exit(24);
   final input = await stdin.fold<List<int>>(
     [],
@@ -51,16 +51,16 @@ Future<void> main(List<String> args) async {
       crash();
       return;
     case 3:
-      return writeWords([16, 1]);
+      return writeWords([16, 2]);
     case 4:
-      return writeWords([16, 1, 9, 1, 2]);
+      return writeWords([16, 2, 9, 1, 2]);
     case 5:
-      return writeWords([100, 1, 1, 1, 2, 7, 8, 9, 10]);
+      return writeWords([100, 2, 1, 1, 2, 7, 8, 9, 10]);
     case 6:
-      return writeWords([16, 2, 1, 1, 2]);
-    case 7:
-      return writeWords([16, 1, 1, 7, 0]);
-    default:
       return writeWords([16, 1, 1, 1, 2]);
+    case 7:
+      return writeWords([16, 2, 1, 7, 0]);
+    default:
+      return writeWords([16, 2, 1, 1, 2]);
   }
 }

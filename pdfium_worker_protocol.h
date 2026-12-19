@@ -1,4 +1,4 @@
-// Version 1 inspection protocol. All integers are unsigned little-endian.
+// Version 2 inspection protocol rejects protected sources. Integers are little-endian.
 #ifndef PDFIUM_WORKER_PROTOCOL_H_
 #define PDFIUM_WORKER_PROTOCOL_H_
 #include <cstdint>
@@ -6,7 +6,7 @@
 #include <vector>
 
 namespace protocol {
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr uint32_t kMaxSource = 256u * 1024 * 1024;
 // Reads an exact number of bytes from the request pipe.
 inline bool Read(void* data, size_t size) {

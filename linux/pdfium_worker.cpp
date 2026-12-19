@@ -31,9 +31,10 @@ int main() {
   const auto destroy = reinterpret_cast<Init>(dlsym(module, "FPDF_DestroyLibrary"));
   const auto load = reinterpret_cast<Load>(dlsym(module, "FPDF_LoadMemDocument64"));
   const auto count = reinterpret_cast<Count>(dlsym(module, "FPDF_GetPageCount"));
+  const auto security = reinterpret_cast<Count>(dlsym(module, "FPDF_GetSecurityHandlerRevision"));
   const auto error = reinterpret_cast<Error>(dlsym(module, "FPDF_GetLastError"));
   const auto close = reinterpret_cast<Close>(dlsym(module, "FPDF_CloseDocument"));
-  if (!init || !destroy || !load || !count || !error || !close) {
+  if (!init || !destroy || !load || !count || !security || !error || !close) {
     dlclose(module);
     return 1;
   }
@@ -46,7 +47,8 @@ int main() {
   init();
   void* document = load(bytes.data(), size, nullptr);
   // Negative results are redacted errors; nonnegative values are page counts.
-  const int32_t result = document ? count(document) : (error() == 4 ? -1 : -2);
+  const int32_t result = document ? (security(document) == -1 ? count(document) : -1)
+                                  : (error() == 4 ? -1 : -2);
   if (document) close(document);
   destroy();
   const bool written = protocol::Response(id, result);

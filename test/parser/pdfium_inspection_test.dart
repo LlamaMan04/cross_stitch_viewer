@@ -12,8 +12,35 @@ import 'support/pdfium_test_worker.dart';
 
 /// Tests source policy against the actual native worker.
 void main() {
+  test('rejects password and empty-password encrypted documents', () async {
+    final runtime = PdfiumRuntime(
+      maxSourceBytes: 1024 * 1024,
+      workerExecutable: pdfiumTestWorker(),
+    );
+    try {
+      for (final name in [
+        'encrypted_password.pdf',
+        'encrypted_empty_password.pdf',
+      ]) {
+        final bytes = File('test/parser/engine_fixtures/$name')
+            .readAsBytesSync();
+        await expectLater(
+          runtime.pageCount(bytes, CancellationToken()),
+          throwsA(
+            isA<PdfEngineException>().having(
+              (error) => error.kind,
+              'kind',
+              PdfEngineFailureKind.encrypted,
+            ),
+          ),
+        );
+      }
+    } finally {
+      await runtime.close();
+    }
+  });
   test(
-    'inspection enforces source limits and reports unknown encryption',
+    'inspection enforces source limits and reports unencrypted sources',
     () async {
       final bytes = File('test/parser/engine_fixtures/vector_grid_text.pdf')
           .readAsBytesSync();
@@ -42,7 +69,7 @@ void main() {
           CancellationToken(),
         );
         expect(result.pageCount, 1);
-        expect(result.isEncrypted, isNull);
+        expect(result.isEncrypted, isFalse);
         await expectLater(
           engine.inspect(
             Uint8List(bytes.length + 1),

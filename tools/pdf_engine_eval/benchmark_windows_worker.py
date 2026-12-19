@@ -42,9 +42,9 @@ def measure(executable, source):
     try:
         hello = child.stdout.read(12)
         ready = time.perf_counter()
-        if hello != struct.pack('<III', 8, 1, 256 * 1024 * 1024):
+        if hello != struct.pack('<III', 8, 2, 256 * 1024 * 1024):
             raise RuntimeError('unexpected worker handshake')
-        child.stdin.write(struct.pack('<IIIIII', 20 + len(source), 1, 1, 1,
+        child.stdin.write(struct.pack('<IIIIII', 20 + len(source), 2, 1, 1,
                                       256 * 1024 * 1024, len(source)))
         child.stdin.write(source)
         child.stdin.close()
@@ -52,7 +52,7 @@ def measure(executable, source):
         response = child.stdout.read()
         code = child.wait()
         finished = time.perf_counter()
-        if code or len(response) != 20 or struct.unpack('<IIIII', response)[:4] != (16, 1, 1, 1):
+        if code or len(response) != 20 or struct.unpack('<IIIII', response)[:4] != (16, 2, 1, 1):
             raise RuntimeError('worker inspection failed')
         return (1000 * (ready - start), 1000 * (sent - ready),
                 1000 * (finished - start), peak[0] / 1024 / 1024)

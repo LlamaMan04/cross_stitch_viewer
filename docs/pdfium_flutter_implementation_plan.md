@@ -101,12 +101,13 @@ Completed work in the current implementation:
   calls outside the gate are not coordinated. The standalone dependency smoke
   test currently initializes and destroys PDFium directly and is only safe when
   run without concurrent PDFium consumers.
-- `PdfiumEngine.inspect` enforces source-byte and page-count limits and reports
-  encryption as unknown. Stable redacted failure categories cover malformed,
+- `PdfiumEngine.inspect` enforces source-byte and page-count limits. PDFium's
+  security handler revision identifies protected sources, including those that
+  open with an empty password. Stable redacted failure categories cover malformed,
   encrypted, resource-limit and worker failures.
 - Runtime tests cover repeated worker lifecycles, failed opens, subsequent
   successful opens, and calls after disposal. Native inspection tests cover
-  source limits, malformed input and unknown encryption.
+  source limits, malformed input and encryption.
 
 Phase 2 remains in progress; the remaining requirements follow.
 
@@ -163,7 +164,8 @@ from a different working directory. Linux Flutter packaging and clean-host
 behavior still require release-build verification, including the library's
 transitive dependencies.
 
-The Windows and Linux helpers use protocol version 1 for inspection. Frames use
+The Windows and Linux helpers use protocol version 2 for inspection. Version 2
+requires the encryption check, so older helpers fail the handshake. Frames use
 32-bit little-endian lengths. The worker announces its version and source
 ceiling; requests carry an ID, operation, source limit and bytes, and responses
 carry the ID and a typed result. Both ends validate sizes and values and cap
@@ -247,8 +249,8 @@ local observations, not performance guarantees or a basis for worker reuse.
 
 The process boundary is intended to contain worker crashes and permit termination
 of stuck work. It is not by itself a security sandbox or a guarantee against
-system-wide memory exhaustion. Inspection still reports encryption as unknown,
-and process isolation does not complete extraction or the import pipeline.
+system-wide memory exhaustion. Process isolation does not complete extraction
+or the import pipeline.
 
 Worker process exit criteria: a packaged worker passes the failure and recovery
 tests on each target that claims containment, including a native crash and a
@@ -260,13 +262,10 @@ unavailable.
 1. Check source-byte ceiling before native allocation, then open from bytes.
    Obtain page count and reject excessive counts before page traversal. Validate
    page indexes. Test malformed, empty, truncated and oversized input.
-2. Resolve encryption explicitly. The release policy rejects encrypted sources,
-   including files that can be opened without a password. The current boolean
-   `PdfSourceInspection.isEncrypted` cannot represent unknown: establish a
-   reliable PDFium detection method for both password-protected and empty-password
-   encryption. If unavailable, extend the contract to a tri-state finding and
-   fail closed on unknown; update the coordinator, fakes and tests. Do not infer
-   unencrypted merely from a successful open or a missing password error.
+2. Reject encrypted sources, including files that can be opened without a
+   password. The runtime checks `FPDF_GetSecurityHandlerRevision` after opening
+   and rejects a protected source; a password error is also rejected. Unknown
+   findings remain representable and the coordinator rejects them.
 3. Define stable capability keys and document their meanings and granularity.
    Mark source bytes, pages, adapter traversal counts and raster budgets as
    supported only where enforced; report internal decompression, native memory,
@@ -359,6 +358,6 @@ requires elevated permissions for every Flutter and Dart CLI invocation.
 - Unsupported or uncertain content produces a typed failure or explicit
   omission; it never silently produces a trusted empty result or invented stitch.
 - Engine integration does not by itself imply end-to-end PDF import is complete.
-- Exact binary flags, empty-password encryption detection,
+- Exact binary flags, broader encryption fixture coverage,
   page-level omissions, mobile process isolation and all-target CI are explicit
   implementation gates, not assumed solved by choosing the plugin.
